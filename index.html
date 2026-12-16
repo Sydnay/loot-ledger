@@ -1,0 +1,2318 @@
+<!doctype html>
+<html lang="ru">
+<head><meta name="ll-mode" content="static">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loot Ledger</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Fira+Sans+Condensed:wght@400;500;600;700&display=swap">
+<style>
+/* Dark, Path of Exile-flavoured: warm near-black stone, gold trim, item names in the game's rarity colours.
+   Layout: header with controls; left — the ranking of bosses (bars on one shared scale); right — the selected boss. */
+:root {
+  color-scheme: dark;
+  --bg: #0b0a09; --bg-2: #110f0d; --panel: #161411; --panel-2: #1c1915; --panel-3: #24201b;
+  --line: #2b2620; --line-2: #3b342b;
+  --fg: #ece4d5; --muted: #a2978a; --dim: #6c6458;
+  --gold: #c8a263; --gold-hi: #e8cb8f; --gold-lo: #5d4a2c; --silver: #8f877b;
+  --pos: #82d18e; --neg: #f07d6e; --warn: #e6b45d; --warn-bg: rgba(230, 180, 93, .1);
+  --k-unique: #d4853f; --k-gem: #3fc4b6; --k-div: #62c9f6; --k-currency: #cfc29c; --k-fragment: #cfcfcf; --k-none: #6c6458;
+  --font: "Fira Sans Condensed", "Segoe UI", system-ui, sans-serif;
+  --display: "Alegreya SC", "Palatino Linotype", Georgia, serif;
+  --r: 4px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh; color: var(--fg); font: 14.5px/1.42 var(--font); font-feature-settings: "tnum" 1, "lnum" 1;
+  background:
+    radial-gradient(1100px 480px at 12% -8%, rgba(200, 162, 99, .09), transparent 62%),
+    radial-gradient(900px 620px at 104% 4%, rgba(140, 62, 28, .09), transparent 60%),
+    var(--bg);
+}
+body::before {   /* faint grain */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+a { color: var(--gold); text-decoration: none; }
+a:hover { color: var(--gold-hi); text-decoration: underline; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* ---------- header ---------- */
+.top { position: sticky; top: 0; z-index: 20; background: rgba(11, 10, 9, .88); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-lo) 20%, var(--gold) 50%, var(--gold-lo) 80%, transparent); opacity: .7; }
+.top-in, .tb-in, .layout { max-width: 1720px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top-in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding-top: 10px; padding-bottom: 10px; }
+.brand { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+h1 { margin: 0; font: 700 25px/1.1 var(--display); letter-spacing: .02em; color: var(--gold-hi); }
+.league { font: 500 15px/1 var(--display); color: var(--gold); border: 1px solid var(--gold-lo); padding: 3px 8px 4px; border-radius: 2px; background: rgba(200, 162, 99, .06); }
+.status { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 13.5px; }
+.status b { color: var(--fg); font-weight: 600; }
+.divb { background: none; border: 0; padding: 0; font: inherit; color: inherit; border-bottom: 1px dotted var(--line-2); line-height: 1.3; }
+.divb:hover { color: var(--gold-hi); border-bottom-color: var(--gold); }
+.divb.man b { color: var(--gold-hi); }
+.divm { margin-left: .45em; font-size: 12px; color: var(--gold); }
+.controls { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.btn { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r); padding: 6px 12px; color: var(--fg); line-height: 1.2; }
+.btn:hover { border-color: var(--gold); color: var(--gold-hi); }
+.btn[disabled] { opacity: .55; cursor: progress; }
+.btn.sm { padding: 4px 10px; font-size: 13px; }
+.btn.pri { background: linear-gradient(180deg, #3a2d1a, #2a2014); border-color: var(--gold-lo); color: var(--gold-hi); }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden; background: var(--panel-2); }
+.seg button { border: 0; background: transparent; padding: 6px 11px; color: var(--muted); line-height: 1.2; }
+.seg button + button { border-left: 1px solid var(--line-2); }
+.seg button:hover { color: var(--fg); }
+.seg button[aria-pressed="true"] { background: linear-gradient(180deg, #3d2f1b, #2b2115); color: var(--gold-hi); font-weight: 600; }
+.seg.lang button { padding: 6px 8px; }   /* the language switch: two letters each, kept narrow */
+.lnk { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; text-underline-offset: 2px; }
+.lnk:hover { color: var(--gold-hi); }
+
+/* ---------- trade strip ---------- */
+.tbar { position: relative; z-index: 1; border-bottom: 1px solid var(--line); background: rgba(22, 20, 17, .7); font-size: 13px; color: var(--muted); }
+.tb-in { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-top: 6px; padding-bottom: 6px; }
+.tb-state b { color: var(--fg); font-weight: 600; }
+.tb-state.busy { color: var(--fg); }
+.tb-auto { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.tb-auto input { accent-color: var(--gold); margin: 0; }
+.tb-pool { background: none; border: 1px solid var(--line-2); border-radius: var(--r); padding: 2px 9px; color: var(--muted); font: inherit; line-height: 1.5; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-pool:hover, .tb-pool[aria-expanded="true"] { border-color: var(--gold); color: var(--fg); }
+.tb-pool b { color: var(--fg); font-weight: 600; }
+.poolp { border-bottom: 1px solid var(--line); background: rgba(28, 25, 21, .94); font-size: 13px; color: var(--muted); }
+.pp-in { max-width: 1720px; margin: 0 auto; padding: 8px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 7px; }
+.pp-row { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.pp-key { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pp-key b { color: var(--fg); font-weight: 600; }
+.pp-key input { width: 210px; max-width: 60vw; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--r); color: var(--fg); padding: 3px 7px; font: inherit; }
+.pp-key input:focus { outline: none; border-color: var(--gold); }
+.pp-list { display: flex; flex-wrap: wrap; gap: 5px 8px; }
+.pp-ip { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r); padding: 2px 8px; white-space: nowrap; }
+.pp-ip.cur { border-color: var(--gold-lo); color: var(--fg); }
+.pp-ip b { color: var(--fg); font-weight: 600; }
+.spin { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); margin-right: 8px; vertical-align: 1px; box-shadow: 0 0 0 0 rgba(200, 162, 99, .6); }
+@media (prefers-reduced-motion: no-preference) { .spin { animation: pulse 1.2s ease-out infinite; } }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(200, 162, 99, .55); } 100% { box-shadow: 0 0 0 9px rgba(200, 162, 99, 0); } }
+
+/* ---------- layout ---------- */
+.layout { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); gap: 18px; align-items: start; padding-top: 18px; padding-bottom: 28px; }
+.panel { background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); border-radius: var(--r); }
+.cap { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+
+/* ---------- board ---------- */
+.board { position: sticky; top: calc(var(--hdr, 100px) + 12px); max-height: calc(100vh - var(--hdr, 100px) - 24px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.bhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; padding: 11px 12px 9px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.bsort { display: inline-flex; gap: 2px; }
+.bhead .cap { white-space: nowrap; }
+.bsort button { white-space: nowrap; background: none; border: 0; padding: 2px 6px; border-radius: 3px; font-size: 12px; color: var(--dim); }
+.bsort button:hover { color: var(--fg); }
+.bsort button[aria-pressed="true"] { color: var(--gold-hi); background: var(--panel-3); }
+#rows, #orows, #crows, #grows { list-style: none; margin: 0; padding: 4px 0; }
+.brow { position: relative; padding: 9px 12px 9px 14px; cursor: pointer; border-left: 2px solid transparent; }
+.brow + .brow { border-top: 1px solid rgba(59, 52, 43, .45); }
+.bgrp { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 12px 12px 6px 14px; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-lo); font-weight: 600; border-bottom: 1px solid var(--line); }
+.bgrp + .bgrp, .brow + .bgrp { border-top: 1px solid var(--line); margin-top: 4px; }
+.bgrp small { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--dim); }
+.brow:hover { background: rgba(255, 240, 210, .025); }
+.brow.on { background: linear-gradient(90deg, rgba(200, 162, 99, .1), rgba(200, 162, 99, .02) 70%); border-left-color: var(--gold); }
+.bn { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 5px; }
+.bn .en { font: 500 15.5px/1.15 var(--display); color: var(--fg); letter-spacing: .01em; flex: 0 0 auto; max-width: 100%; }
+.brow.on .bn .en { color: var(--gold-hi); }
+.bn .ru { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bl { display: grid; grid-template-columns: 34px minmax(0, 1fr) 132px; align-items: center; gap: 8px; height: 19px; }
+.bt { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.bl.uber .bt { color: var(--gold-lo); }
+.brow.on .bl.uber .bt { color: var(--gold); }
+.track { position: relative; height: 7px; background: rgba(255, 255, 255, .035); border-radius: 1px; }
+.track .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--line-2); }
+.track .bar { position: absolute; top: 0; bottom: 0; border-radius: 1px; background: var(--silver); }
+.track .bar.uber { background: linear-gradient(90deg, #a07c41, var(--gold-hi)); }
+.track .bar.neg { background: rgba(240, 125, 110, .55); }
+@media (prefers-reduced-motion: no-preference) { .track .bar { transition: left .35s ease, width .35s ease; } }
+.bv { text-align: right; font-weight: 600; font-size: 14.5px; white-space: nowrap; }
+.bv.best { font-weight: 700; }
+.bv .u { font-weight: 400; }
+.pdot { color: var(--warn); margin-left: 3px; font-weight: 700; }
+
+/* ---------- detail ---------- */
+.detail { min-width: 0; container-type: inline-size; }
+.dhead { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: flex-end; padding: 2px 2px 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); position: relative; }
+.dhead::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 220px; height: 1px; background: linear-gradient(90deg, var(--gold), transparent); }
+.dtitle h2 { margin: 0; font: 700 32px/1.05 var(--display); color: var(--gold-hi); letter-spacing: .01em; text-wrap: balance; }
+.dsub { color: var(--muted); margin-top: 5px; font-size: 13.5px; }
+.dtrend { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.dtrend svg { display: block; overflow: visible; }
+.tr-leg { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; font-size: 11.5px; color: var(--dim); }
+.tr-rng { display: inline-flex; gap: 1px; }
+.tr-rng button { background: none; border: 0; padding: 0 5px; border-radius: 3px; font-size: 11.5px; color: var(--dim); }
+.tr-rng button:hover { color: var(--fg); }
+.tr-rng button[aria-pressed="true"] { color: var(--gold-hi); background: var(--panel-3); }
+.otrend { align-items: flex-start; margin-top: 8px; } .otrend .tr-leg { justify-content: flex-start; } .otrend .tr-empty { text-align: left; max-width: none; }
+.tr-leg i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 5px; }
+.tr-empty { font-size: 12.5px; color: var(--dim); max-width: 260px; text-align: right; }
+.vers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.vers.one { grid-template-columns: minmax(0, 780px); }
+@media (prefers-reduced-motion: no-preference) {
+  .fade .ver { animation: rise .28s ease both; }
+  .fade .ver + .ver { animation-delay: .05s; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.ver { position: relative; padding: 14px 14px 10px; min-width: 0; container-type: inline-size; }
+.ver::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 2px; border-radius: var(--r) var(--r) 0 0; background: var(--silver); opacity: .7; }
+.ver.uber::before { background: linear-gradient(90deg, var(--gold-lo), var(--gold-hi), var(--gold-lo)); opacity: 1; }
+.ver.empty { color: var(--muted); }
+.vhead { display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.vtag { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--silver); font-weight: 600; }
+.ver.uber .vtag { color: var(--gold); }
+.vhead h3 { margin: 1px 0 0; font: 700 19px/1.15 var(--display); color: var(--fg); }
+
+.kpis { display: grid; grid-template-columns: auto auto auto 1fr; justify-content: start; gap: 4px 26px; align-items: end; padding: 10px 12px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: var(--r); }
+.kpi .kl { display: block; font-size: 11.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .07em; }
+.kpi b { display: block; font-size: 18px; font-weight: 600; line-height: 1.25; }
+.kpi.main b { font-size: 28px; font-weight: 700; line-height: 1.1; }
+.kpi .ks { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.kpi.pay { grid-column: 1 / -1; width: 0; min-width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 7px; padding-top: 8px; border-top: 1px solid var(--line); }
+.kpi.pay .kl, .kpi.pay b, .kpi.pay .ks, .okpis .kpi.pay .ks { display: inline; margin: 0; white-space: normal; max-width: none; }
+.kpi.pay b { font-size: 17px; }
+.tin { width: 62px; padding: 1px 5px; margin-right: 4px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 3px; color: var(--fg); font: inherit; font-size: 12.5px; text-align: center; }
+.tin:focus { outline: 1px solid var(--gold); border-color: var(--gold); }
+.tin::placeholder { color: var(--dim); }
+.flags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.flag { font-size: 12px; padding: 2px 8px; border-radius: 2px; border: 1px solid var(--line-2); color: var(--muted); background: var(--panel-2); }
+.flag.warn { border-color: rgba(230, 180, 93, .35); background: var(--warn-bg); color: var(--warn); }
+
+.grp { margin-top: 14px; }
+.grp.excl { position: relative; }
+.grp.excl::before { content: ""; position: absolute; left: -8px; top: 3px; bottom: 4px; width: 2px; border-radius: 1px; background: linear-gradient(var(--gold), var(--gold-lo)); opacity: .75; }
+.grp.loose { margin-top: 10px; border-top: 1px solid var(--line); }
+.ghead { display: flex; align-items: baseline; gap: 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.ghead .gl { font: 500 14px/1.2 var(--display); color: var(--gold); letter-spacing: .02em; }
+.ghead .gm { font-size: 12px; color: var(--dim); }
+.ghead .gs { margin-left: auto; font-weight: 600; }
+.colh, .irow { display: grid; grid-template-columns: minmax(0, 1fr) 50px 76px 78px; gap: 0 8px; }
+.colh { margin-top: 12px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .07em; }
+.colh span:not(:first-child) { text-align: right; }
+.irow { padding: 6px 0 5px; border-bottom: 1px solid rgba(43, 38, 32, .7); align-items: start; }
+.irow:last-child { border-bottom: 0; }
+.irow:hover { background: rgba(255, 240, 210, .02); }
+.irow.off { opacity: .36; }
+.irow.off .iev { text-decoration: line-through; }
+.icell { min-width: 0; }
+.iname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.nm { font-weight: 500; overflow-wrap: anywhere; }
+.qty { color: var(--muted); }
+.k-unique { color: var(--k-unique); } .k-gem { color: var(--k-gem); } .k-div { color: var(--k-div); }
+.k-currency { color: var(--k-currency); } .k-fragment { color: var(--k-fragment); } .k-none { color: var(--k-none); }
+.tg { font-size: 11.5px; color: var(--muted); padding: 0 6px; border: 1px solid var(--line-2); border-radius: 2px; white-space: nowrap; line-height: 1.5; }
+.tg.unid { color: var(--gold-hi); border-color: var(--gold-lo); background: rgba(200, 162, 99, .07); }
+.tg.warn { color: var(--warn); border-color: rgba(230, 180, 93, .35); }
+.ib { font-size: 11.5px; padding: 0 7px; line-height: 1.55; border-radius: 2px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--gold); }
+.ib:hover { border-color: var(--gold); color: var(--gold-hi); }
+.ib[disabled] { color: var(--muted); cursor: default; }
+.ib.man { color: var(--bg); background: var(--gold); border-color: var(--gold); }
+/* the source line under a name: parts in a row, each wraps inside itself only when it alone is wider than the cell */
+.isrc { display: flex; flex-wrap: wrap; align-items: baseline; font-size: 12px; color: var(--dim); margin-top: 1px; min-width: 0; }
+.isrc > .sp { min-width: 0; overflow-wrap: anywhere; }
+.isrc > .sp:not(:last-child)::after { content: "·"; margin: 0 5px; color: var(--line-2); }
+.isrc b { font-weight: 600; }
+.s-tr { color: var(--k-div); } .s-man { color: var(--gold-hi); } .s-warn { color: var(--warn); } .s-old { text-decoration: line-through; text-decoration-color: rgba(162, 151, 138, .5); }
+.stale { color: var(--warn); }
+.ip, .ipr, .iev { text-align: right; white-space: nowrap; }
+.ipr { font-weight: 600; font-size: 15px; color: var(--fg); }
+.iev { font-size: 15px; color: var(--gold-hi); }
+.irow.off .ipr, .irow.off .iev { font-weight: 500; color: var(--muted); }
+a.nml { color: inherit; }
+a.nml:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.ipr[data-manual] { cursor: pointer; }
+.ipr[data-manual]:hover { color: var(--gold-hi); text-decoration: underline dotted; text-underline-offset: 3px; }
+.dact { margin-top: 10px; }
+.ip { color: var(--muted); }
+.iev { position: relative; font-weight: 700; padding-bottom: 5px; }
+.iev i { position: absolute; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--gold-lo), var(--gold)); border-radius: 1px; }
+.u { font-size: .82em; color: var(--muted); margin-left: .15em; }
+/* the same amount in divines, in brackets: inline after the number; under it in the narrow number columns */
+.dv { margin-left: .35em; font-size: .8em; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.ip .dv, .ipr .dv, .iev .dv { display: block; margin-left: 0; line-height: 1.25; }
+.kpi b .dv { font-size: 13px; }
+.kpi.main b .dv { font-size: 14px; }
+.isrc .dv { font-size: 1em; margin-left: .25em; }
+.pos { color: var(--pos); } .neg { color: var(--neg); } .na { color: var(--dim); }
+.more summary { cursor: pointer; color: var(--gold); font-size: 12.5px; padding: 5px 0 2px; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: " ▾"; }
+.more[open] summary::after { content: " ▴"; }
+.loading { padding: 40px; color: var(--muted); text-align: center; }
+.err { color: var(--neg); }
+
+/* ---------- tabs, the "Вскрытие" tab ---------- */
+.tabs { display: inline-flex; gap: 2px; align-self: flex-end; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 3px 11px 5px; font: 500 17px/1.1 var(--display); letter-spacing: .02em; color: var(--muted); }
+.tabs button:hover { color: var(--fg); }
+.tabs button[aria-selected="true"] { color: var(--gold-hi); border-bottom-color: var(--gold); }
+body:not([data-tab="boss"]) .only-boss, body:not([data-tab="open"]) .only-open, body:not([data-tab="cards"]) .only-cards,
+body:not([data-tab="gems"]) .only-gems { display: none !important; }
+.wide .irow, .wide .colh { grid-template-columns: minmax(0, 1fr) 96px 80px 80px; }   /* "1 из 122 028" */
+.b5 { background: #fff3cf; }
+.tg.cap { color: var(--muted); border-style: dashed; }
+.lensd { margin: 0 0 4px 18px; padding-left: 10px; border-left: 2px solid var(--gold-lo); }
+.lensd summary { font-size: 12px; }
+@media (max-width: 600px) { .lensd { margin-left: 2px; padding-left: 6px; } }
+/* ---------- the "Карты" tab ---------- */
+.cfind { flex: 1 1 100%; min-width: 0; font: inherit; font-size: 13px; color: var(--fg); background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r); padding: 4px 8px; }
+.cfind:focus { outline: none; border-color: var(--gold); }
+.cfind::placeholder { color: var(--dim); }
+.crow .bn .en { font-size: 14.5px; }
+.crow .ot b { color: var(--fg); font-weight: 600; }
+.crow .ot .warn { color: var(--warn); }
+.bgrp.fold { cursor: pointer; }
+.bgrp.fold:hover span { color: var(--gold); }
+.cmore { padding: 8px 14px; font-size: 12.5px; color: var(--dim); }
+.thr { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13.5px; }
+.thr input { width: 58px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r); padding: 4px 6px; text-align: right; }
+.thr input:focus { outline: none; border-color: var(--gold); }
+.thr.two { gap: 5px; white-space: nowrap; }
+.thr.two input { width: 46px; }
+.more.cheap summary { color: var(--muted); }
+.kpi .ks.wrap, .kpi.hour .ks { white-space: normal; }   /* may wrap in a narrow card instead of running out of it */
+.ol { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ot { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ocard { padding: 14px 16px 12px; }
+.okpis { grid-template-columns: repeat(5, auto) 1fr; gap: 6px 30px; }
+.okpis .ks { white-space: normal; max-width: 230px; }
+.oscan { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 12.5px; color: var(--muted); max-width: 420px; text-align: right; }
+.pbar { width: 260px; max-width: 100%; height: 5px; background: rgba(255, 255, 255, .06); border-radius: 2px; overflow: hidden; }
+.pbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold-lo), var(--gold-hi)); }
+.pnow { max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.dist { display: flex; height: 16px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .04); margin: 10px 0 7px; }
+.dist i { display: block; height: 100%; }
+.dleg { display: flex; flex-wrap: wrap; gap: 3px 18px; font-size: 12.5px; color: var(--muted); }
+.dleg b { color: var(--fg); font-weight: 600; }
+.dleg i { display: inline-block; width: 9px; height: 9px; border-radius: 1px; margin-right: 6px; }
+.b0 { background: #37312a; } .b1 { background: #6f5c3a; } .b2 { background: #a08249; } .b3 { background: #cfa85f; } .b4 { background: #f1dba4; }
+.ocolh, .orow2 { display: grid; grid-template-columns: minmax(0, 1fr) 104px 92px 96px; gap: 0 12px; }
+.ocolh { margin-top: 10px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .07em; }
+.ocolh span:not(:first-child) { text-align: right; }
+.orow2 { padding: 6px 0 5px; border-bottom: 1px solid rgba(43, 38, 32, .7); align-items: start; }
+.orow2:hover { background: rgba(255, 240, 210, .02); }
+.orow2.thin .iev, .orow2.thin .ipr { color: var(--warn); }
+.orow2.off { color: var(--dim); }
+.om { overflow-wrap: anywhere; }
+.om + .om::before { content: "+ "; color: var(--gold); font-weight: 700; }
+.au { color: var(--gold); font-weight: 500; }
+.rsep { color: var(--dim); font-weight: 400; margin: 0 .25em; }
+.oempty { padding: 26px 8px; color: var(--muted); max-width: 70ch; }
+.oempty b { color: var(--fg); }
+
+/* ---------- price popover ---------- */
+.pop { position: fixed; z-index: 50; width: 270px; padding: 12px; background: var(--panel-2); border: 1px solid var(--gold-lo); border-radius: var(--r); box-shadow: 0 14px 40px rgba(0, 0, 0, .6); }
+.pop-t { font-weight: 600; margin-bottom: 8px; }
+.pop-t small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.pop form { display: flex; gap: 6px; }
+.pop input { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r); padding: 5px 8px; }
+.pop input:focus { outline: none; border-color: var(--gold); }
+.pop-e { font-size: 12px; color: var(--neg); margin-top: 4px; }
+.pop-row { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12.5px; }
+
+/* ---------- the read-only copy for friends (<meta name="ll-mode" content="static">) ---------- */
+body.static .owner { display: none !important; }
+.tg.mine { color: var(--bg); background: var(--gold); border-color: var(--gold); font-weight: 600; }
+.mine-n { margin-left: 14px; }
+.mine-n b { color: var(--gold-hi); }
+
+/* the two versions side by side only while each gets a readable width; else one under the other */
+@container (max-width: 900px) { .vers { grid-template-columns: minmax(0, 1fr); } }
+/* a narrow version card (two side by side on a laptop): the profit on its own row, the other numbers under it */
+@container (max-width: 680px) {
+  .kpis:not(.okpis) { grid-template-columns: auto auto 1fr; }
+  .kpis:not(.okpis) .kpi.main { grid-column: 1 / -1; }
+}
+@media (max-width: 1400px) { .okpis { grid-template-columns: repeat(3, auto) 1fr; } }
+@media (max-width: 1400px) { .kpis { column-gap: 14px; } }   /* two version cards side by side: the four numbers must fit */
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .board { position: static; max-height: 70vh; }   /* the detail below stays a short scroll away */
+}
+@media (max-width: 780px) {
+  .top { position: relative; }   /* a phone's screen is too short for a header that stays */
+  .vers { grid-template-columns: minmax(0, 1fr); }
+  .controls { margin-left: 0; }
+  .kpis { grid-template-columns: auto auto 1fr; }
+  .kpi.main { grid-column: 1 / -1; }
+  .kpi:not(.main) b .dv { display: block; margin-left: 0; line-height: 1.2; }
+  .thr.two { white-space: normal; flex-wrap: wrap; }   /* the loot thresholds may wrap on a phone */
+  .ocolh, .orow2 { grid-template-columns: minmax(0, 1fr) 82px 74px 78px; gap: 0 6px; }
+  .oscan { align-items: flex-start; text-align: left; }
+}
+@media (max-width: 600px) {   /* a phone: the name takes the whole row, the numbers go under it */
+  .ver { padding: 12px 10px 8px; }
+  .irow .icell, .orow2 .icell { grid-column: 1 / -1; }
+  .irow .ip, .orow2 .ip { grid-column: 2; }
+  .irow .ipr, .orow2 .ipr { grid-column: 3; }
+  .irow .iev, .orow2 .iev { grid-column: 4; }
+  .irow .ip:empty { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="top-in">
+    <div class="brand"><h1>Loot Ledger</h1><span class="league" id="league">…</span>
+      <nav class="tabs" role="tablist" aria-label="Раздел"><button role="tab" data-tab="boss">Боссы</button><button role="tab" data-tab="open">Вскрытие</button><button role="tab" data-tab="cards">Карты</button><button role="tab" data-tab="gems">Гемы</button></nav></div>
+    <div class="status"><span id="fresh">загружаю цены…</span><span id="divine"></span></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Валюта">
+        <button data-unit="c">chaos</button><button data-unit="div">divine</button>
+      </div>
+      <label class="thr only-open owner">не продаётся дешевле <input id="mindiv" type="number" min="0" max="1000" step="0.5" inputmode="decimal"> div</label>
+      <span class="thr two only-boss">не в счёт: дешевле <input id="skipprice" type="number" min="0" step="1" inputmode="decimal" aria-label="Не считать предметы дешевле, chaos"> c · в среднем меньше <input id="skipev" type="number" min="0" step="0.5" inputmode="decimal" aria-label="Не считать предметы, которые в среднем приносят меньше, chaos"> c</span>
+      <div class="seg only-boss" role="group" aria-label="Какой лут считать">
+        <button data-mode="all">весь лут</button><button data-mode="common">без редкого &lt;5%</button>
+      </div>
+      <button class="btn owner" id="faustus">Проходки и Фауст</button>
+      <button class="btn only-boss owner" id="tradeloot">Трейд: дроп</button>
+      <label class="thr only-cards owner">карты дешевле <input id="cardmin" type="number" min="0" step="0.5" inputmode="decimal" aria-label="Не показывать карты дешевле, chaos"> c не в счёт</label>
+      <label class="thr only-gems owner">храм <input id="templecost" type="number" min="0" step="1" inputmode="decimal" aria-label="Цена одной порчи в храме, chaos"> c за порчу</label>
+      <button class="btn only-gems owner" id="tradeexc">Трейд: эксепшнл</button>
+      <button class="btn only-cards owner" id="tradecards">Трейд: награды</button>
+      <div class="seg lang" id="langseg" role="group" aria-label="Язык"><button data-lang="ru">RU</button><button data-lang="en">EN</button></div>
+    </div>
+  </div>
+  <div class="tbar owner"><div class="tb-in" id="tbar"></div></div>
+  <div class="poolp owner" id="poolp" hidden><div class="pp-in">
+    <div class="pp-row">
+      <label class="tb-auto"><input type="checkbox" id="ppon"> запросы к трейду — через Соту</label>
+      <span class="pp-key">ключ: <b id="ppkey">—</b><input id="ppkeyin" type="password" autocomplete="off" spellcheck="false" placeholder="новый ключ" aria-label="Новый ключ Соты"><button class="btn sm" id="ppkeysave">сохранить</button></span>
+      <span id="ppsub"></span>
+    </div>
+    <div class="pp-list" id="pplist"></div>
+  </div></div>
+</header>
+
+<main class="layout only-boss">
+  <aside class="board panel" aria-label="Боссы">
+    <div class="bhead">
+      <span class="cap" id="bcap">Профит за убийство</span>
+      <span class="bsort" role="group" aria-label="Сортировка">
+        <button data-sort="best">лучший</button><button data-sort="normal">обычный</button><button data-sort="uber">убер</button><button data-sort="hour">в час</button>
+      </span>
+    </div>
+    <ol id="rows" role="listbox" aria-label="Боссы"></ol>
+  </aside>
+  <section class="detail" id="detail" aria-live="polite"><div class="loading">Загружаю…</div></section>
+</main>
+
+<main class="layout only-open">
+  <aside class="board panel" aria-label="Неопознанные предметы">
+    <div class="bhead"><span class="cap">Профит за вскрытие</span></div>
+    <ol id="orows" role="listbox" aria-label="Неопознанные предметы"></ol>
+  </aside>
+  <section class="detail" id="odetail" aria-live="polite"><div class="loading">Загружаю…</div></section>
+</main>
+
+<main class="layout only-cards">
+  <aside class="board panel" aria-label="Сеты карт">
+    <div class="bhead">
+      <span class="cap">Профит за сет</span>
+      <span class="bsort" role="group" aria-label="Сортировка"><button data-csort="profit">профит</button><button data-csort="roi">% к вложениям</button></span>
+      <input class="cfind" id="cfind" type="search" placeholder="найти карту или награду" aria-label="Найти карту или награду" autocomplete="off">
+    </div>
+    <ol id="crows" role="listbox" aria-label="Сеты карт"></ol>
+  </aside>
+  <section class="detail" id="cdetail" aria-live="polite"><div class="loading">Загружаю…</div></section>
+</main>
+
+<main class="layout only-gems">
+  <aside class="board panel" aria-label="Порча гемов">
+    <div class="bhead">
+      <span class="cap">Профит за попытку</span>
+      <span class="bsort" role="group" aria-label="Сортировка"><button data-gsort="profit">профит</button><button data-gsort="roi">% к вложениям</button></span>
+      <input class="cfind" id="gfind" type="search" placeholder="найти гем" aria-label="Найти гем" autocomplete="off">
+    </div>
+    <ol id="grows" role="listbox" aria-label="Попытки порчи"></ol>
+  </aside>
+  <section class="detail" id="gdetail" aria-live="polite"><div class="loading">Загружаю…</div></section>
+</main>
+
+<div class="pop" id="pop" hidden role="dialog" aria-label="Своя цена">
+  <div class="pop-t" id="popT"></div>
+  <form id="popF"><input id="popI" placeholder="например 56 или 0.5d" autocomplete="off" inputmode="decimal"><button class="btn sm pri" type="submit">OK</button></form>
+  <div class="pop-e" id="popE" hidden>Не понял цену: 56, 56c или 0.5d</div>
+  <div class="pop-row"><button class="lnk" id="popClear" type="button">сбросить свою цену</button><button class="lnk" id="popX" type="button">отмена</button></div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const store = {
+    get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+  // ---------- language: the page is written in Russian; English comes from EN, keyed by the Russian text ----------
+  const CYR = /[А-Яа-яЁё]/;
+  let lang = store.get("ll-lang", "");
+  if (lang !== "ru" && lang !== "en") lang = /^ru/i.test(navigator.language || "") ? "ru" : "en";
+  document.documentElement.lang = lang;
+  const LOC = () => lang === "en" ? "en-US" : "ru-RU";    // numbers
+  const TLOC = () => lang === "en" ? "en-GB" : "ru-RU";   // times: a 24-hour clock
+  const ruOnly = s => lang === "en" ? "" : s;              // the Russian names of the bosses: not shown in English
+  // the English of a Russian text: "{name}" in it is filled from vars; plural forms: "one|few|many" -> "one|other"
+  const EN = {
+    // the header and the boards
+    "Раздел": "Section", "Боссы": "Bosses", "Вскрытие": "Unid items", "Карты": "Div cards", "Гемы": "Gems", "Язык": "Language",
+    "загружаю цены…": "loading prices…", "Загружаю цены…": "Loading prices…", "Загружаю…": "Loading…", "Валюта": "Currency",
+    "не продаётся дешевле": "won't sell under", "не в счёт: дешевле": "not counted: under", "c · в среднем меньше": "c · avg under",
+    "Не считать предметы дешевле, chaos": "Don't count items cheaper than this, chaos",
+    "Не считать предметы, которые в среднем приносят меньше, chaos": "Don't count items worth less than this on average, chaos",
+    "Какой лут считать": "Which loot to count", "весь лут": "all loot", "без редкого <5%": "no rare <5%",
+    "Проходки и Фауст": "Entries & Faustus", "Проверяю Фауста…": "Checking Faustus…", "Трейд: дроп": "Trade: drops",
+    "карты дешевле": "cards under", "Не показывать карты дешевле, chaos": "Hide cards cheaper than this, chaos", "c не в счёт": "c not counted",
+    "храм": "temple", "Цена одной порчи в храме, chaos": "Price of one temple corruption, chaos", "c за порчу": "c per corruption",
+    "Трейд: эксепшнл": "Trade: exceptional", "Трейд: награды": "Trade: rewards",
+    "запросы к трейду — через Соту": "trade requests via Sota", "ключ:": "key:", "новый ключ": "new key", "Новый ключ Соты": "New Sota key",
+    "сохранить": "save", "Профит за убийство": "Profit per kill", "Профит в час": "Profit per hour", "Сортировка": "Sort",
+    "лучший": "best", "обычный": "normal", "убер": "uber", "обыч": "norm", "в час": "per hour", "Пинаклы": "Pinnacles", "Боссы лиг": "League bosses",
+    "Неопознанные предметы": "Unidentified items", "Профит за вскрытие": "Profit per unid", "Сеты карт": "Card sets",
+    "Профит за сет": "Profit per set", "профит": "profit", "% к вложениям": "% ROI", "найти карту или награду": "find a card or reward",
+    "Найти карту или награду": "Find a card or reward", "Порча гемов": "Gem corruption", "Профит за попытку": "Profit per try",
+    "найти гем": "find a gem", "Найти гем": "Find a gem", "Попытки порчи": "Corruption tries",
+    "Ничего не нашлось": "Nothing found", "Карт нет": "No cards", "Гемов нет": "No gems", "Свернуть": "Collapse", "Показать": "Show",
+    "Не проверено на трейде": "Not checked on trade", "данные от <b>{t}</b>": "data as of <b>{t}</b>", "мои правки: <b>{n}</b>": "my edits: <b>{n}</b>",
+    "сбросить": "reset", "Сбросить свои правки?": "Reset my edits?", "нет данных": "no data", "нет связи с сервером": "no connection to the server",
+    "Свой курс": "My rate", "свой курс": "my rate", "ваш курс": "your rate", "Цен ещё нет": "No prices yet", "Цен ещё нет.": "No prices yet.",
+    // the owner's header: Faustus, the trade queue, Sota, the copy for friends
+    "Фауст: проверяю…": "Faustus: checking…", "Фауст <b>{t}</b> · проверено {ago}": "Faustus <b>{t}</b> · checked {ago}",
+    "Фауст: загружаю…": "Faustus: loading…", "уники: загружаю…": "uniques: loading…", "уники <b>{t}</b>": "uniques <b>{t}</b>",
+    "poe.ninja: ошибки ({n})": "poe.ninja: errors ({n})", "Скан {t}:": "Scan {t}:", "{a} из {b}": "{a} of {b}", "стоп": "stop",
+    "Трейд:": "Trade:", "очередь {n}": "queue {n}", "Трейд выключен: нет Соты": "Trade off: no Sota",
+    "Трейд: фон ждёт лимит": "Trade: background waits for the limit", "Трейд: очередь пуста": "Trade: queue empty", "ошибка: {e}": "error: {e}",
+    "неопознанные раз в {x}": "unid every {x}", "цены с трейда": "trade prices", "неопознанный": "unid",
+    "неопозн. дороже:": "unid pricier:", "проверить {n}": "check {n}", "перепроверить": "recheck",
+    "Перепроверить {n} уников? {w}": "Recheck {n} uniques? {w}", "Сота выключена.": "Sota is off.",
+    "выкл.": "off", "ждёт запроса": "waiting for a request", "Настройки Соты": "Sota settings", "Сота: {x}": "Sota: {x}", "не задан": "not set",
+    "подписка до {d}": "subscription till {d}", "трафик без лимита": "unlimited traffic", "локаций: {n}": "locations: {n}",
+    "ушёл: {w}": "left: {w}", "отдыхает до {t}": "resting till {t}", "адресов ещё нет": "no addresses yet", "ключ не сохранился": "key not saved",
+    "Для друзей": "For friends", "сайт ↗": "site ↗", "публикую…": "publishing…", "обновлено {t}": "updated {t}", "обновить сейчас": "update now",
+    "репозиторий…": "repository…", "Репозиторий GitHub: https://github.com/…/….git": "GitHub repository: https://github.com/…/….git",
+    "не сохранилось": "not saved", "Проверить на трейде {n} вещей из дропа? {w}": "Check {n} drop items on trade? {w}",
+    "Проверить на трейде {n} наград? {w}": "Check {n} rewards on trade? {w}", "Проверить на трейде {n} эксепшнл-гемов? {w}": "Check {n} exceptional gems on trade? {w}",
+    // times, counts
+    "≈{n} с": "≈{n} s", "≈{n} мин": "≈{n} min", "{n} с": "{n} s", "{n} мин": "{n} min", "{n} ч": "{n} h", "{n} дн": "{n} d", "{h} ч": "{h} h",
+    "{h} ч {m} мин": "{h} h {m} min", "только что": "just now", "{n} мин назад": "{n} min ago", "{n} дн назад": "{n} d ago",
+    "{h} ч {m} мин назад": "{h} h {m} min ago", "{h} ч назад": "{h} h ago", "час": "hour", "сутки": "day", "{date} {time}": "{date}, {time}",
+    "c/ч": "c/h", "div/ч": "div/h", "1 из {n}": "1 in {n}", "{a} из {b}.": "{a} of {b}.",
+    "лот|лота|лотов": "listing|listings", "лоту|лотам|лотам": "listing|listings", "убийство|убийства|убийств": "kill|kills",
+    "вскрытие|вскрытия|вскрытий": "unid|unids", "колода|колоды|колод": "deck|decks", "попытка|попытки|попыток": "try|tries",
+    "день|дня|дней": "day|days", "мод|мода|модов": "mod|mods", "вариант|варианта|вариантов": "variant|variants",
+    "комбинация|комбинации|комбинаций": "combination|combinations", "карта|карты|карт": "card|cards",
+    "исхода|исходов|исходов": "outcome|outcomes", "цена|цены|цен": "price|prices",
+    // the profit chart
+    "Период графика": "Chart period", "7 д": "7 d", "30 д": "30 d", "вся лига": "league", "За период точек нет": "No points in this period",
+    "Истории пока нет": "No history yet", "Профит за последние дни": "Profit over recent days", "с {t}": "since {t}", "за {n} {w}": "over {n} {w}",
+    // the item rows
+    "ищу…": "checking…", "в очереди": "queued", "трейд": "trade", "трейд ↗": "trade ↗", "обмен": "exchange", "Своя цена": "My price",
+    "висит {a}": "listed {a}", "самый дешёвый из {n}": "cheapest of {n}", "{k}-й по цене из {n}": "#{k} cheapest of {n}",
+    "в снимке {v}": "snapshot {v}", "вручную": "manual", "ваша цена": "your price", "неопознанные": "unid", "только осквернённые": "corrupted only",
+    "Фауст · poe.ninja": "Faustus · poe.ninja", "нет цены": "no price", "неопознанных на трейде нет": "no unid listings on trade",
+    "не проверено на трейде": "not checked on trade", "трейд: {e}": "trade: {e}", "трейд {t}: лотов нет": "trade {t}: no listings",
+    "трейд {t}: {v}": "trade {t}: {v}", "трейд: всего {n}": "trade: only {n}", "своя": "mine", "дешевле {v}": "under {v}",
+    "в среднем меньше {v}": "avg under {v}", "мелочь": "junk", "неопозн. · авто": "unid · auto", "неопозн.": "unid", "Мало лотов": "Few listings",
+    "шанс": "chance", "цена": "price", "в среднем": "avg", "всего": "total", "ещё {n}": "{n} more",
+    // a boss's card
+    "Убер-версия": "Uber version", "Обычный": "Normal", "Нет убер-версии.": "No uber version.", "Проверить на трейде": "Check on trade",
+    "неопознанный не проверен": "unid not checked", "{n} неопознанных не проверены": "{n} unids not checked",
+    "{p}% лута — по 1–4 лотам": "{p}% of loot from 1–4 listings", "без цены: {x}": "no price: {x}", "без цены": "no price", "цены обновлены <b>{t}</b>": "prices updated <b>{t}</b>", "обновляю цены…": "updating prices…", "{n} шт.": "{n} items",
+    "нет цены входа": "no entry price", "по неопознанным: {x}": "priced as unid: {x}", "один из {n}": "one of {n}", "всегда одна": "always one",
+    "каждый отдельно": "each on its own", "не в счёт": "not counted", "не в счёт: {v}": "not counted: {v}", "Профит": "Profit",
+    "Профит без редкого": "Profit, no rare", "с редким лутом": "with rare loot", "без лута &lt;5%": "no loot &lt;5%", "Вход": "Entry",
+    "Лут в среднем": "Avg loot", "В час": "Per hour", "мин:сек": "min:sec", "Время на одно убийство, мин:сек": "Time per kill, min:sec",
+    "на убийство": "per kill", "например 2:30": "e.g. 2:30", "шансы на poewiki ↗": "odds on poewiki ↗", "Обновить цены босса": "Refresh boss prices",
+    "Чтобы окупиться, нужно": "Bankroll needed", "не окупается": "never pays back", "от {v}": "from {v}", "в 9 из 10: {v}": "90%: {v}",
+    "ненадёжно": "unreliable",
+    // the unidentified items
+    "пауза ≈{n} мин: лимит трейда": "paused ≈{n} min: trade limit", "цены с трейда: {ago}": "trade prices: {ago}", "цен с трейда нет": "no trade prices",
+    "В очереди на скан": "Queued for scan", "В очереди на скан.": "Queued for scan.", "в очереди на скан": "queued for scan",
+    "список": "list", "цены модов": "mod prices", "пары": "pairs", "варианты": "variants", "Скан: {p}": "Scan: {p}", "скан: {a} из {b}": "scan: {a} of {b}",
+    "Идёт скан: {a} из {b}.": "Scanning: {a} of {b}.", "скан прервался": "scan failed", "скан остановлен": "scan stopped",
+    "Обновить цены с трейда": "Refresh trade prices", "Собрать цены с трейда": "Collect trade prices", "Собрать цены с трейда? ≈{n} мин": "Collect trade prices? ≈{n} min",
+    "один мод": "single mod", "пара одной ауры": "pair, one aura", "цена по {n}": "price from {n}", "только ilvl 87": "ilvl 87 only",
+    "цен ещё нет": "no prices yet", "неопозн. {u} → {v}": "unid {u} → {v}", "в среднем {v}": "avg {v}", "запас {p}%": "margin {p}%",
+    "нужно на {p}% дороже": "needs {p}% more", "нет свежей цены": "no fresh price", "проверить": "check", "обновить": "refresh",
+    "пары — по ценам выставления": "pairs at asking prices", "пары досканированы не все": "not all pairs scanned",
+    "ещё {v} по 1–{n} лотам": "{v} more from 1–{n} listings", "цены старше суток": "prices over a day old", "не продастся": "won't sell",
+    "до {b} div": "under {b} div", "исход": "outcome", "вариант": "variant", "мод": "mod", "есть пара": "has a pair", "мало лотов": "few listings",
+    "одиночные моды": "single mods", "Неопознанный": "Unid", "Выручка в среднем": "Avg return", "Продастся": "Sells", "дороже {v}": "over {v}",
+    "Окупится": "Pays back", "одно вскрытие": "one unid", "нижняя оценка: {v}": "low estimate: {v}", "Как менялся профит": "Profit history",
+    "по одиночным модам": "by single mods", "по ценам лотов": "by listing prices", "профит за вскрытие": "profit per unid",
+    "Что выпадает": "What drops", "Распределение исходов": "Outcome distribution", "Откуда выручка": "Return breakdown",
+    "варианты дороже {v}": "variants over {v}", "Нет исходов дороже {v}.": "No outcomes over {v}.", "Меньше {n} лотов": "Under {n} listings",
+    "не в расчёте": "not counted", "Все моды поодиночке": "All mods, one by one", "Все варианты": "All variants",
+    // the cards and the Stacked Deck
+    "В плюс": "Profitable", "В плюс, но ненадёжно": "Profitable, but unreliable", "В минус": "Losing", "Награду не оценить": "Reward can't be priced",
+    "сет <b>{a}</b> → награда <b>{b}</b>": "set <b>{a}</b> → reward <b>{b}</b>", "Колода": "Deck", "случайная карта": "random card",
+    "колода <b>{a}</b> → карта в среднем <b>{b}</b>": "deck <b>{a}</b> → avg card <b>{b}</b>", "Проверить награду на трейде": "Check reward on trade",
+    "стопка {n} · награда: {r}": "stack {n} · reward: {r}", "награда не проверена на трейде": "reward not checked on trade",
+    "оборот за сутки {v} — меньше сета": "daily volume {v} — less than a set", "в расчёте {a}, среднее {b}": "counted {a}, mean {b}",
+    "мало лотов: {x}": "few listings: {x}", "порченые {name} дороже обычных в {x}": "corrupted {name} {x} pricier than normal",
+    "ур. {n}": "lvl {n}", "кач. {n}%": "{n}% quality", "порченый": "corrupted", "ждёт трейда": "awaiting trade", "трейд, неопознанные": "trade, unid",
+    "курс Фауста": "Faustus rate", "{r} к вложениям": "{r} ROI", "Сет": "Set", "у Фауста": "at Faustus", "Награда": "Reward",
+    "среднее из {n}": "mean of {n}", "Оборот у Фауста": "Faustus volume", "за сутки": "per day", "одна из {n}": "one of {n}",
+    "Награда не распознана": "Reward not recognised", "случайная карта · шансы: Prohibited Library, {p}": "random card · odds: Prohibited Library, {p}",
+    "таблица ↗": "sheet ↗", "с мелочью": "with junk", "профит за колоду": "profit per deck", "для {v} данных пока мало": "little data for {v} yet",
+    "мелочь дешевле {v}: {n} {w}, {p}": "junk under {v}: {n} {w}, {p}", "отключено в патче: {n}": "disabled in patch: {n}",
+    "нет в весах: {n}": "not in weights: {n}", "мелочь < {v}": "junk < {v}", "до цены колоды": "under deck price", "колода … 1 div": "deck … 1 div",
+    "Профит за колоду": "Profit per deck", "с мелочью: {v}": "with junk: {v}", "с мелочью {v}": "with junk {v}", "Карта в среднем": "Avg card",
+    "карта дороже колоды": "card worth more than the deck", "Распределение карт по цене": "Card price distribution", "карты от {v}": "cards from {v}",
+    // the gems
+    "Не оценить": "Can't price", "1 ур. + звери + призмы → {l}/20": "lvl 1 + beasts + GCP → {l}/20", "{l}/0 + призмы": "{l}/0 + GCP",
+    "нет цены: {x}": "no price: {x}", "вложить <b>{a}</b> → в среднем <b>{b}</b>": "invest <b>{a}</b> → avg <b>{b}</b>", "есть ваал": "has Vaal",
+    "есть ваал-версия": "has Vaal version", "ваал-версии нет": "no Vaal version", "Вложить": "Invest", "Дороже вложенного": "Beats cost",
+    "Подробностей в снимке нет.": "No details in the snapshot.", "Считаю…": "Computing…", "Нет данных": "No data",
+    "1 ур. + {b} × Wild Brambleback → {l} ур.{g} → Vaal Orb": "lvl 1 + {b} × Wild Brambleback → lvl {l}{g} → Vaal Orb",
+    "{l} ур. без качества{g} → Vaal Orb": "lvl {l}, no quality{g} → Vaal Orb", "готовый {l}/20 дешевле: {a} против {b}": "ready {l}/20 is cheaper: {a} vs {b}",
+    "продать без порчи: {v}": "sell uncorrupted: {v}", "ограничено ценой гема: {n}": "capped at gem price: {n}", "храм: {x} · {y}": "temple: {x} · {y}",
+    "выгоден для {n} {w}": "worth it for {n} {w}", "не выгоден": "not worth it", "{v} за порчу": "{v} per corruption", "цена не задана": "price not set",
+    "не дороже гема": "capped at gem price", "→ храм: <b>{a}</b> вместо {b}": "→ temple: <b>{a}</b> instead of {b}",
+    "храм не выгоден: {a} против {b}": "temple not worth it: {a} vs {b}", "гем уничтожен": "gem destroyed", "с храмом": "with temple",
+    "гем {v}": "gem {v}", "{n} зверей {v}": "{n} beasts {v}", "{n} призм {v}": "{n} GCP {v}", "храм {v}": "temple {v}",
+    "докачать зверями до {l} ур.": "level with beasts to {l}", "Исходы": "Outcomes", "один Vaal Orb": "one Vaal Orb",
+    // the price popover
+    "Свой курс divine": "My divine rate", "в снимке": "in snapshot", "Своя цена: {name}": "My price: {name}", "например 225": "e.g. 225",
+    "например 56 или 0.5d": "e.g. 56 or 0.5d", "Не понял цену: 56, 56c или 0.5d": "Can't read that price: 56, 56c or 0.5d",
+    "сбросить свою цену": "reset my price", "отмена": "cancel",
+
+    // ----- text that comes with the data: bosses.json -----
+    "Гарантированный уник": "Guaranteed unique", "Дополнительно": "Extra drops", "Только в убер-версии": "Uber only", "Астролябия": "Astrolabe",
+    "Фрагмент Uber Elder": "Uber Elder fragment", "Уголёк Всепламени — гарантирован с 3.30": "Allflame Ember — guaranteed since 3.30",
+    "Уники и карта": "Uniques and card", "Валюта Пожирателя": "Eater currency", "Валюта Экзарха": "Exarch currency", "Уники": "Uniques",
+    "ноутабл случайный": "random notable", "ноутабл случайный; на ilvl 87 выпадают и те, которых ниже не бывает": "random notable; ilvl 87 also drops ones that never roll lower",
+    "доля неизвестна": "share unknown", "доля неизвестна — принято поровну": "share unknown — split evenly", "аура случайная": "random aura",
+    "скрытый мод случайный": "random hidden mod", "вариант с двумя проклятиями": "two-curse variant", "кольцо от Small до Very Large": "ring Small to Very Large",
+    "всегда Massive Ring": "always Massive Ring", "всегда Massive Ring; цена — опознанные с этим кольцом": "always Massive Ring; price — identified ones with this ring",
+    "кейстоун случайный": "random keystone", "в 1 из 18": "1 in 18", "в 1 из 18 — с четырьмя скрытыми модами": "1 in 18 — with four hidden mods",
+    "мод случайный": "random mod", "посчитана 1 шт.": "counted as 1",
+    // ----- the server's price notes, doubts and outcome labels (lootledger.py, cards.py, gems.py, opener.py) -----
+    "на трейде нет лотов": "no listings on trade", "нет на poe.ninja": "not on poe.ninja", "нет на poe.ninja гема этого уровня": "no gem of this level on poe.ninja",
+    "poe.ninja не различает варианты": "poe.ninja doesn't tell variants apart", "лотов этого ilvl нет": "no listings at this ilvl",
+    "лотов этого ilvl нет — цена неопознанного другого уровня": "no listings at this ilvl — unid price at another ilvl",
+    "случайный уник": "random unique", "случайный уник — не оценить": "random unique — can't price", "случайный предмет": "random item",
+    "случайный предмет — не оценить": "random item — can't price", "случайный гем": "random gem", "случайный гем — не оценить": "random gem — can't price",
+    "нет у Фауста": "not at Faustus", "нет у Фауста — случайная или редкая награда": "not at Faustus — random or rare reward",
+    "порченые копии любого варианта": "corrupted copies of any variant", "порченые копии любого варианта — нижняя граница": "corrupted copies of any variant — lower bound",
+    "пока цена poe.ninja без порчи": "poe.ninja price without corruption for now", "пока цена poe.ninja без качества": "poe.ninja price without quality for now",
+    "нужна проверка на трейде": "needs a trade check", "ждёт проверки на трейде": "awaiting a trade check",
+    "до следующей проверки на трейде": "until the next trade check", "до новых данных Фауста": "until Faustus' next data",
+    "до обновления poe.ninja": "until poe.ninja updates", "12 часов": "12 hours",
+    "нет цены — не продать, считаю за 0": "no price — won't sell, counted as 0", "нет цены — как без изменений": "no price — as no change",
+    "сам гем": "the gem itself", "мало оборота у Фауста": "low Faustus volume", "мало лотов награды": "few reward listings",
+    "рынок такое не оставил бы: у дорогих исходов, похоже, цены выставления без покупателей": "the market wouldn't leave that: the pricey outcomes look like asking prices with no buyers",
+    "без изменений": "no change", "уровень +1": "level +1", "уровень −1": "level −1", "качество 23%": "quality 23%", "качество ниже 18%": "quality below 18%",
+    "качество 18–22%": "quality 18–22%", "ваал-версия": "Vaal version", "все нотаблы": "all notables", "один кейстоун": "one keystone",
+    // ----- the server's errors -----
+    "лимит трейда": "trade limit", "Сота выключена — без неё на трейд не хожу": "Sota is off — no trade requests without it",
+    "этот предмет не ищется на трейде": "this item can't be searched on trade", "в списке модов трейда нет модов этого предмета": "the trade's mod list has no mods of this item",
+    "в таблице нет весов": "no weights in the sheet", "нужен адрес вида https://github.com/<владелец>/<репозиторий>.git": "needs a URL like https://github.com/<owner>/<repo>.git",
+    "нет адреса репозитория": "no repository URL", "git не найден": "git not found", "не задан репозиторий": "no repository set", "публикация уже идёт": "already publishing",
+    "репозиторий не похож на GitHub: https://github.com/<владелец>/<репозиторий>.git": "not a GitHub repository: https://github.com/<owner>/<repo>.git",
+    "цен ещё нет — опубликую со следующей попытки": "no prices yet — will publish on the next try", "отказано в доступе (403)": "access denied (403)",
+    "проверьте токен": "check the token", "в конфиге Соты нет серверов": "no servers in the Sota config",
+    "ключ Соты: только буквы, цифры и дефисы": "Sota key: letters, digits and hyphens only", "нет ключа Соты": "no Sota key",
+    "не нашёл id устройства приложения Соты (оно установлено?)": "can't find the Sota app's device id (is it installed?)",
+    "подписка Соты закончилась": "Sota subscription has ended", "нет bin\\sing-box.exe": "no bin\\sing-box.exe", "Сота не дала конфиг": "Sota gave no config",
+    "трейд не пускает этот адрес (403)": "trade blocks this address (403)", "задан": "set",
+    // ----- Sota's locations -----
+    "Австралия": "Australia", "Австрия": "Austria", "Азербайджан": "Azerbaijan", "Албания": "Albania", "Аргентина": "Argentina", "Армения": "Armenia",
+    "Беларусь": "Belarus", "Бельгия": "Belgium", "Болгария": "Bulgaria", "Бразилия": "Brazil", "Великобритания": "United Kingdom", "Венгрия": "Hungary",
+    "Вьетнам": "Vietnam", "Германия": "Germany", "Гонконг": "Hong Kong", "Греция": "Greece", "Грузия": "Georgia", "Дания": "Denmark", "Египет": "Egypt",
+    "Израиль": "Israel", "Индия": "India", "Индонезия": "Indonesia", "Ирландия": "Ireland", "Исландия": "Iceland", "Испания": "Spain", "Италия": "Italy",
+    "Казахстан": "Kazakhstan", "Канада": "Canada", "Кипр": "Cyprus", "Китай": "China", "Колумбия": "Colombia", "Латвия": "Latvia", "Литва": "Lithuania",
+    "Люксембург": "Luxembourg", "Малайзия": "Malaysia", "Мексика": "Mexico", "Молдова": "Moldova", "Нигерия": "Nigeria", "Нидерланды": "Netherlands",
+    "Новая Зеландия": "New Zealand", "Норвегия": "Norway", "ОАЭ": "UAE", "Польша": "Poland", "Португалия": "Portugal", "Россия": "Russia",
+    "Румыния": "Romania", "Сербия": "Serbia", "Сингапур": "Singapore", "Словакия": "Slovakia", "Словения": "Slovenia", "США": "USA",
+    "Таиланд": "Thailand", "Тайвань": "Taiwan", "Турция": "Turkey", "Узбекистан": "Uzbekistan", "Украина": "Ukraine", "Филиппины": "Philippines",
+    "Финляндия": "Finland", "Франция": "France", "Хорватия": "Croatia", "Черногория": "Montenegro", "Чехия": "Czechia", "Чили": "Chile",
+    "Швейцария": "Switzerland", "Швеция": "Sweden", "Эстония": "Estonia", "ЮАР": "South Africa", "Южная Корея": "South Korea", "Япония": "Japan",
+  };
+  function t(ru, vars) {
+    const s = lang === "en" && EN[ru] != null ? EN[ru] : ru;
+    return vars ? s.replace(/\{(\w+)\}/g, (m, k) => k in vars ? vars[k] : m) : s;
+  }
+  // the data's Russian with numbers or names inside: [pattern, English with $1… or a function of the match]
+  const DRX = [
+    [/^(\d+) (?:мод|мода|модов)$/, (m, n) => n + " " + plural(+n, "мод", "мода", "модов")],
+    [/^одна аура из (\d+)$/, "one of $1 auras"],
+    [/^(\d+) (?:варианта|вариантов), цена по долям лотов$/, "$1 variants, priced by listing share"],
+    [/^нет варианта «(.+)» на poe\.ninja$/, "no “$1” variant on poe.ninja"],
+    [/^качество (\d+)% вместо (\d+)%$/, "quality $1% instead of $2%"],
+    [/^среднее по (\d+) вариантам$/, "mean of $1 variants"],
+    [/^нет цены — как (\d+\/\d+)$/, "no price — as $1"],
+    [/^ждёт трейда: (\d+) (?:цена|цены|цен) по poe\.ninja$/, (m, n) => `awaiting trade: ${n} poe.ninja ${plural(+n, "цена", "цены", "цен")}`],
+    [/^профит больше (\d+)%$/, "profit over $1%"],
+    [/^мало лотов: (.+)$/, (m, x) => "few listings: " + dt(x)],
+    [/^ваал-версия (\d+(?:\/\d+)?)$/, "Vaal version $1"],
+    [/^уровень ([+−-]\d+)$/, "level $1"],
+    [/^качество (\d+)%$/, "quality $1%"],
+    [/^качество ниже (\d+)%$/, "quality below $1%"],
+    [/^качество (\d+)–(\d+)%$/, "quality $1–$2%"],
+    [/^порченые в (\d+(?:,\d+)?) раза? дороже обычных$/, (m, x) => `corrupted ${x.replace(",", ".")}× pricier than normal`],
+    [/^пары: (.+)$/, (m, x) => "pairs: " + dt(x)],
+    [/^(\d+) запросов$/, "$1 requests"],
+    [/^(\d+) из (\d+) за (\d+) ч$/, "$1 of $2 in $3 h"],
+    [/^подключаюсь: (.+)$/, (m, x) => "connecting: " + dt(x)],
+    [/^Сота: (.+)$/, (m, x) => "Sota: " + dt(x)],
+    [/^Сота не принимает ключ: (.+)$/, (m, x) => "Sota rejects the key: " + dt(x)],
+    [/^API Соты не отвечает: (.+)$/, (m, x) => "Sota API not responding: " + dt(x)],
+    [/^все локации Соты отдыхают, первая освободится в (.+)$/, "all Sota locations are resting, the first is free at $1"],
+    [/^sing-box не запустился: (.+)$/, (m, x) => "sing-box didn't start: " + dt(x)],
+    [/^код (.+)$/, "code $1"],
+    [/^sing-box не открыл порт за (\d+) с$/, "sing-box didn't open its port in $1 s"],
+    [/^туннель не пропускает трафик: (.+)$/, (m, x) => "the tunnel passes no traffic: " + dt(x)],
+    [/^трейд просит ждать (\d+) мин$/, "trade asks to wait $1 min"],
+    [/^трейд уже считает адрес занятым: (.+)$/, "trade already counts the address as busy: $1"],
+    [/^не соединяется: (.+)$/, (m, x) => "won't connect: " + dt(x)],
+    [/^лимит трейда исчерпан, ждать ещё (\d+) мин$/, "trade limit reached, $1 min more to wait"],
+    [/^поиск: HTTP(.*)$/, "search: HTTP$1"],
+    [/^лоты: HTTP(.*)$/, "listings: HTTP$1"],
+    [/^список модов: HTTP(.*)$/, "mod list: HTTP$1"],
+    [/^poedb: в списке только (\d+) карт$/, "poedb: only $1 cards listed"],
+    [/^веса колод: (.+)$/, (m, x) => "deck weights: " + dt(x)],
+    [/^git (\S*): нет ответа за (\d+) с$/, "git $1: no answer in $2 s"],
+    [/^git (\S+): (.+)$/, (m, c, x) => `git ${c}: ` + dt(x)],
+  ];
+  const WINERR = {10053: "connection aborted", 10054: "connection reset by the remote host", 10060: "connection timed out",
+                  10061: "connection refused", 11001: "host not found"};
+  // text that comes in Russian with the data (bosses.json, the server's notes and errors) in the current language: the
+  // exact text from EN, else a pattern of DRX, else the parts of a list or a note one by one ("мало лотов: уровень −1, качество 23%")
+  function dt(s) {
+    if (lang !== "en" || s == null || !CYR.test(s)) return s;
+    s = String(s).replace(/(\[WinError (\d+)\])[^<>[\]]*/g, (m, w, n) => CYR.test(m) ? w + " " + (WINERR[n] || "system error") : m);
+    if (!CYR.test(s)) return s;
+    if (EN[s] != null) return EN[s];
+    for (const [re, en] of DRX) { const m = s.match(re); if (m) return typeof en === "function" ? en(...m) : s.replace(re, en); }
+    for (const sep of ["; ", " — ", " · ", ", ", ": "]) if (s.includes(sep)) return s.split(sep).map(dt).join(sep);
+    return s;
+  }
+  // the page's own HTML: its Russian texts and labels, kept to be put back or translated on every switch
+  const statics = [];
+  {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+      {acceptNode: n => n.nodeName === "SCRIPT" || n.nodeName === "STYLE" ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeType === 3) { if (CYR.test(n.nodeValue)) statics.push([n, null, n.nodeValue]); }
+      else for (const a of ["aria-label", "placeholder", "title"]) { const v = n.getAttribute(a); if (v && CYR.test(v)) statics.push([n, a, v]); }
+    }
+  }
+  function applyStatic() {
+    for (const [n, a, ru] of statics) {
+      const core = ru.trim(), v = ru.replace(core, () => t(core));
+      if (a) n.setAttribute(a, v); else n.nodeValue = v;
+    }
+  }
+  // A read-only copy (the exporter puts <meta name="ll-mode" content="static">): data from data/*.json next to the page,
+  // nothing goes to a server; a visitor's own prices, kill times and thresholds live in this browser ("ll-my").
+  const STATIC = !!document.querySelector('meta[name="ll-mode"][content="static"]');
+  if (STATIC) document.body.classList.add("static");
+  const MY_EMPTY = () => ({prices: {}, times: {}, skip_price: null, skip_ev: null, divine: null});
+  let my = MY_EMPTY();
+  if (STATIC) try {
+    const m = JSON.parse(localStorage.getItem("ll-my") || "{}") || {};
+    const num = x => typeof x === "number" && isFinite(x) && x >= 0 ? x : null;
+    for (const [k, v] of Object.entries(m.prices || {})) if (num(v) > 0) my.prices[k] = v;
+    for (const [k, v] of Object.entries(m.times || {})) if (num(v) > 0) my.times[k] = v;
+    my.skip_price = num(m.skip_price); my.skip_ev = num(m.skip_ev); my.divine = num(m.divine) || null;
+  } catch {}
+  const saveMy = () => { try { localStorage.setItem("ll-my", JSON.stringify(my)); } catch {} };
+  const myCount = () => Object.keys(my.prices).length + Object.keys(my.times).length
+    + (my.skip_price != null) + (my.skip_ev != null) + (my.divine != null);
+  const myPrice = key => key == null ? null : key === "Divine Orb" ? my.divine : my.prices[key] ?? null;
+  let data = null, odata = null, oShown = null;
+  let tab = store.get("bp-tab", "boss"), osel = store.get("bp-osel", "we87");
+  let unit = store.get("bp-unit", "c"), mode = store.get("bp-mode", "all"), sortKey = store.get("bp-sort", "best"), sel = store.get("bp-sel", "");
+  let hrange = store.get("bp-hrange", "7");   // how far back the profit charts go: "7", "30" (days) or "all"
+  let cdata = null, cShown = null, csel = store.get("bp-csel", ""), csort = store.get("bp-csort", "profit"), cfind = "";
+  let gdata = null, gShown = null, gsel = store.get("bp-gsel", ""), gsort = store.get("bp-gsort", "profit"), gfind = "";
+  const gOpen = new Set(store.get("bp-gfold", "").split("|").filter(Boolean));
+  const cOpen = new Set(store.get("bp-cfold", "").split("|").filter(Boolean));   // board groups unfolded by hand
+  // #open, #open=sv, #cards, #cards=The%20Doctor: a link to a tab / an item
+  const fromHash = location.hash.match(/^#(boss|open|cards|gems)(?:=([^&]+))?$/);
+  if (fromHash) {
+    tab = fromHash[1];
+    const id = fromHash[2] ? decodeURIComponent(fromHash[2]) : "";
+    if (id) { if (tab === "open") osel = id; else if (tab === "cards") csel = id; else if (tab === "gems") gsel = id; else sel = id; }
+  }
+  let shownSel = null, popOpen = false, renderWanted = false, editing = false;
+  const expanded = new Set();
+
+  // ---------- formatting ----------
+  const MINUS = "−";
+  function fmt(chaos, signed) {
+    if (chaos == null || !isFinite(chaos)) return null;
+    let v = chaos, suf = "c";
+    if (unit === "div" && data && data.divine) { v = chaos / data.divine; suf = "div"; }
+    const a = Math.abs(v);
+    const digits = unit === "div" ? (a >= 100 ? 0 : a >= 10 ? 1 : 2) : (a >= 10 ? 0 : 1);
+    const s = a.toLocaleString(LOC(), {minimumFractionDigits: digits, maximumFractionDigits: digits});
+    return {num: (v < 0 && s.replace(/[0,.\s ]/g, "") ? MINUS : signed && v > 0 ? "+" : "") + s, suf};
+  }
+  // the user (2026-11-20): an amount of a divine or more, shown in chaos, also in divines in brackets - "55 600 c (250 div)"
+  function divT(chaos) {
+    if (unit !== "c" || chaos == null || !isFinite(chaos) || !data || !data.divine || Math.abs(chaos) < data.divine) return "";
+    const v = chaos / data.divine, a = Math.abs(v);
+    return (v < 0 ? MINUS : "") + a.toLocaleString(LOC(), {maximumFractionDigits: a >= 100 ? 0 : 1}) + " div";
+  }
+  // a share of a chaos (one card's part in a Stacked Deck: 0,086 c) - two significant digits instead of "0,0 c"
+  function fineMoney(c) {
+    if (c == null || !isFinite(c)) return `<span class="na">—</span>`;
+    const div = unit === "div" && data && data.divine, v = div ? c / data.divine : c;
+    if (Math.abs(v) >= 1) return money(c);
+    return `${v.toLocaleString(LOC(), {maximumSignificantDigits: 2})}<span class="u">${div ? "div" : "c"}</span>`;
+  }
+  // bare: without the divines (the chart's axis labels)
+  const money = (c, signed, bare) => {
+    const f = fmt(c, signed), d = bare ? "" : divT(c);
+    return f ? `${f.num}<span class="u">${f.suf}</span>${d ? `<span class="dv">(${d})</span>` : ""}` : `<span class="na">—</span>`;
+  };
+  const moneyT = (c, signed, bare) => { const f = fmt(c, signed), d = bare ? "" : divT(c); return f ? f.num + " " + f.suf + (d ? " (" + d + ")" : "") : "—"; };
+  const pct = p => { const v = p * 100; return v.toLocaleString(LOC(), {maximumFractionDigits: v >= 10 ? 0 : v >= 1 ? 1 : 2}) + "%"; };
+  const cls = v => v == null ? "na" : v >= 0 ? "pos" : "neg";
+  // Russian: one / few / many; English: EN["one|few|many"] = "one|other"
+  const pluralRu = (n, one, few, many) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
+  const plural = (n, one, few, many) => {
+    if (lang !== "en") return pluralRu(n, one, few, many);
+    const e = (EN[one + "|" + few + "|" + many] || many + "|" + many).split("|");
+    return n === 1 ? e[0] : e[1];
+  };
+  const lots = n => n + " " + plural(n, "лот", "лота", "лотов");
+  const chaosT = n => (+n).toLocaleString(LOC(), {maximumFractionDigits: 2}) + " c";   // the thresholds are set in chaos
+  // how long n trade checks asked for here take (the server's fast_eta). One address: 4.5 s each up to 14 in a row, then
+  // ~10.5 s each. Over the Sota lanes (data.trade.lanes addresses at once): ~1.8 s a check per lane, +10 s after every 4.
+  const etaS = n => {
+    const L = data && data.trade && data.trade.lanes || 0;
+    if (!L) return n <= 14 ? n * 4.5 : 63 + (n - 14) * 10.5;
+    const m = Math.ceil(n / L);
+    if (m <= 0) return 0;
+    const k = m - 1, t = Math.floor(k / 14) * 60 + Math.floor((k % 14) / 4) * 17.2 + (k % 4 + 1) * 1.8;
+    return m >= 30 ? Math.max(t, 300 + (m - 30) * 10) : t;
+  };
+  const waitT = s => s < 90 ? t("≈{n} с", {n: Math.max(5, Math.round(s / 5) * 5)}) : t("≈{n} мин", {n: Math.ceil(s / 60)});
+  function kind(cat) {
+    if (!cat) return "none";
+    if (cat.startsWith("Unique")) return "unique";
+    if (cat === "SkillGem") return "gem";
+    if (cat === "DivinationCard") return "div";
+    if (cat === "Currency" || cat === "Astrolabe" || cat === "AllflameEmber") return "currency";
+    return "fragment";
+  }
+  const now = () => Date.now() / 1000;
+  function ago(ts) {
+    const m = Math.round((now() - ts) / 60);
+    if (m < 1) return t("только что");
+    if (m < 60) return t("{n} мин назад", {n: m});
+    const h = Math.floor(m / 60);
+    if (h >= 48) return t("{n} дн назад", {n: Math.round(h / 24)});
+    return m % 60 && h < 10 ? t("{h} ч {m} мин назад", {h, m: m % 60}) : t("{h} ч назад", {h});
+  }
+  const hhmm = t => new Date(t * 1000).toLocaleTimeString(TLOC(), {hour: "2-digit", minute: "2-digit"});
+  const profitOf = v => v ? (mode === "common" ? v.profit_common : v.profit) : null;
+  // time one kill takes (typed in the card, kept by the server) -> profit per hour
+  const timeOf = (r, k) => (((data || {}).settings || {}).times || {})[r.id + "|" + k] || null;
+  const hourOf = (r, k) => { const p = profitOf(r[k]), s = timeOf(r, k); return p != null && s ? p * 3600 / s : null; };
+  const perHour = c => {   // always in divines: that is the unit an hour of farming is counted in
+    if (c == null) return `<span class="na">—</span>`;
+    if (!data.divine) return `${Math.round(c).toLocaleString(LOC())}<span class="u">${t("c/ч")}</span>`;
+    const v = c / data.divine, a = Math.abs(v), d = a >= 100 ? 0 : a >= 10 ? 1 : 2;
+    return `${v < 0 ? MINUS : "+"}${a.toLocaleString(LOC(), {minimumFractionDigits: d, maximumFractionDigits: d})}<span class="u">${t("div/ч")}</span>`;
+  };
+  const secT = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+  function parseTime(text) {   // "2:30", "2,5" or "2.5" (minutes) -> seconds; "" -> null; nonsense -> undefined
+    const t = text.trim().replace(",", ".");
+    if (!t) return null;
+    const m = t.match(/^(\d+):(\d{1,2})$/);
+    const s = m ? +m[1] * 60 + +m[2] : /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) * 60 : NaN;
+    return s >= 1 && s <= 86400 ? s : undefined;
+  }
+  const durT = s => { const m = Math.max(1, Math.round(s / 60)); return m < 90 ? t("{n} мин", {n: m}) : m % 60 ? t("{h} ч {m} мин", {h: Math.floor(m / 60), m: m % 60}) : t("{h} ч", {h: m / 60}); };
+  const everyT = s => s === 3600 ? t("час") : s === 86400 ? t("сутки") : durT(s);   // "раз в час", "раз в 30 мин", "раз в 2 ч"
+  const keyT = k => k.replace(/#unid$/, " — " + t("неопознанный"));   // an unidentified look-up in the trade queue
+  const boardVal = (r, k) => sortKey === "hour" ? hourOf(r, k) : profitOf(r[k]);
+  const boardT = p => sortKey === "hour" ? perHour(p) : money(p, true);
+  const evOf = v => v ? (mode === "common" ? v.ev_common : v.ev) : null;
+
+  // ---------- board ----------
+  function sorted(rows) {
+    const best = r => Math.max(profitOf(r.normal) ?? -Infinity, profitOf(r.uber) ?? -Infinity);
+    const key = {best, normal: r => profitOf(r.normal) ?? -Infinity, uber: r => profitOf(r.uber) ?? -Infinity,
+                 hour: r => Math.max(hourOf(r, "normal") ?? -Infinity, hourOf(r, "uber") ?? -Infinity)}[sortKey] || best;
+    return [...rows].sort((a, b) => key(b) - key(a) || a.name.localeCompare(b.name));
+  }
+  function renderBoard() {
+    const rows = sorted(data.rows);
+    const vals = rows.flatMap(r => [boardVal(r, "normal"), boardVal(r, "uber")]).filter(x => x != null);
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    if (hi - lo < 1e-9) hi = lo + 1;
+    const X = v => (v - lo) / (hi - lo) * 100, z = X(0);
+    $("bcap").textContent = t(sortKey === "hour" ? "Профит в час" : "Профит за убийство");
+    const rowHtml = r => {
+      const np = boardVal(r, "normal"), up = boardVal(r, "uber");
+      const bestK = up != null && (np == null || up > np) ? "uber" : "normal";
+      const line = (k, label, v) => {
+        if (!v) return `<div class="bl ${k}"><span class="bt">${label}</span><span class="track"></span><span class="bv na">—</span></div>`;
+        const p = boardVal(r, k);
+        const bar = p == null ? "" : `<i class="bar ${k}${p < 0 ? " neg" : ""}" style="left:${Math.min(z, X(p)).toFixed(2)}%;width:${Math.max(Math.abs(X(p) - z), .6).toFixed(2)}%"></i>`;
+        const dot = v.pending.length ? `<span class="pdot" title="${t("Не проверено на трейде")}">•</span>` : "";
+        return `<div class="bl ${k}"><span class="bt">${label}</span><span class="track"><b class="zero" style="left:${z.toFixed(2)}%"></b>${bar}</span><span class="bv ${cls(p)}${r.uber && bestK === k ? " best" : ""}">${boardT(p)}${dot}</span></div>`;
+      };
+      return `<li class="brow${r.id === sel ? " on" : ""}" data-id="${esc(r.id)}" tabindex="${r.id === sel ? 0 : -1}" role="option" aria-selected="${r.id === sel}">
+        <div class="bn"><span class="en">${esc(r.name)}</span><span class="ru">${esc(ruOnly(r.ru))}</span></div>
+        ${line("normal", t("обыч"), r.normal)}${r.uber || r.tier !== "league" ? line("uber", t("убер"), r.uber) : ""}</li>`;
+    };
+    const tiers = [["pinnacle", "Пинаклы"], ["league", "Боссы лиг"]];
+    $("rows").innerHTML = tiers.map(([tier, name]) => {
+      const part = rows.filter(r => (r.tier || "pinnacle") === tier);
+      return part.length ? `<li class="bgrp" role="presentation"><span>${t(name)}</span></li>` + part.map(rowHtml).join("") : "";
+    }).join("");
+    document.querySelectorAll(".bsort button[data-sort]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sort === sortKey)));
+  }
+
+  // ---------- trend ----------
+  function trend(id, series) {   // series: {key, names: [first line, second line]} - the boss tab's by default
+    const key = series ? series.key : mode === "common" ? "pc" : "p";
+    const names = series ? series.names : [t("обычный"), t("убер")];
+    const all = ((data && data.history) || []).filter(h => h[key] && h[key][id]);
+    const since = hrange === "all" ? 0 : now() - (+hrange) * 86400;
+    const pts = all.filter(h => h.t >= since).map(h => ({t: h.t, n: h[key][id][0], u: h[key][id][1]}));
+    const pick = `<span class="tr-rng" role="group" aria-label="${t("Период графика")}">${[["7", "7 д"], ["30", "30 д"], ["all", "вся лига"]].map(([v, n]) => `<button data-hr="${v}" aria-pressed="${hrange === v}">${t(n)}</button>`).join("")}</span>`;
+    if (pts.length < 2) return `<div class="tr-empty">${t(all.length > 1 ? "За период точек нет" : "Истории пока нет")}</div>${all.length > 1 ? `<div class="tr-leg">${pick}</div>` : ""}`;
+    const same = pts.every(q => q.n === q.u);   // one line: nothing to tell apart
+    const conv = x => x == null ? null : (unit === "div" && data.divine ? x / data.divine : x);
+    const vals = pts.flatMap(p => [conv(p.n), conv(p.u)]).filter(x => x != null);
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    if (hi - lo < 1e-9) hi = lo + 1;
+    const W = 290, H = 58, L = 46, t0 = pts[0].t, t1 = Math.max(pts[pts.length - 1].t, t0 + 1);
+    const x = t => L + ((t - t0) / (t1 - t0)) * (W - L - 6);
+    const y = v => 4 + (1 - (v - lo) / (hi - lo)) * (H - 10);
+    const line = (k, color, w) => {
+      const p = pts.filter(q => q[k] != null).map(q => [x(q.t), y(conv(q[k]))]);
+      if (p.length < 2) return "";
+      const [lx, ly] = p[p.length - 1];
+      return `<polyline points="${p.map(q => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ")}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.6" fill="${color}"/>`;
+    };
+    const lab = (v, yy) => `<text x="${L - 6}" y="${yy}" text-anchor="end" font-size="10.5" fill="var(--dim)">${esc(moneyT(unit === "div" && data.divine ? v * data.divine : v, true, true))}</text>`;
+    const days = Math.max(1, Math.round((t1 - t0) / 86400));
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("Профит за последние дни")}">
+        <line x1="${L}" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="var(--line-2)" stroke-dasharray="3 3"/>
+        ${lab(hi, 12)}${lab(lo, H - 2)}${same ? "" : line("n", "var(--silver)", 1.5)}${line("u", "var(--gold-hi)", 2)}</svg>
+      <div class="tr-leg">${!same && names[0] && pts.some(q => q.n != null) ? `<span><i style="background:var(--silver)"></i>${names[0]}</span>` : ""}${names[1] && pts.some(q => q.u != null) ? `<span><i style="background:var(--gold-hi)"></i>${names[1]}</span>` : ""}<span>${t1 - t0 < 86400 ? t("с {t}", {t: hhmm(t0)}) : t("за {n} {w}", {n: days, w: plural(days, "день", "дня", "дней")})}</span>${pick}</div>`;
+  }
+
+  // ---------- items ----------
+  // the static copy: no own prices on the gem tab (its numbers are not recomputed here)
+  const editable = () => !(STATIC && tab === "gems");
+  // the price the popover shows for comparison: poe.ninja's on the owner's page, the snapshot's in the static copy
+  const refPrice = i => STATIC ? (i.mine ? i.snap_chaos : i.chaos) : i.ninja_chaos;
+  // a server note cut to its head: "доля неизвестна — принято поровну" -> "доля неизвестна"
+  const brief = s => { const a = String(s || "").split(";")[0], b = a.split(" — ")[0]; return b.length >= 8 ? b : a; };
+  // one line per item: name (a link to its trade search, when it has one), tags, chance, price, share of the loot.
+  // The price cell opens the own-price popover; `folded` — a row of the "не в счёт" fold (dimmed)
+  function itemRow(i, maxEv, entry, folded) {
+    const skip = !entry && i.skip, off = folded || skip || i.junk || !entry && mode === "common" && i.rare;
+    const k = i.chaos == null ? "none" : kind(i.category);
+    const tags = [];
+    if (i.mine) tags.push(`<span class="tg mine">${t("своя")}</span>`);
+    if (skip) tags.push(`<span class="tg">${skip === "price" ? t("дешевле {v}", {v: chaosT(data.settings.skip_price)}) : t("в среднем меньше {v}", {v: chaosT(data.settings.skip_ev)})}</span>`);
+    else if (!entry && i.chaos == null) tags.push(`<span class="tg">${t("без цены")}</span>`);
+    if (i.junk) tags.push(`<span class="tg">${t("мелочь")}</span>`);
+    if (i.auto) tags.push(`<span class="tg unid">${t("неопозн. · авто")}</span>`);
+    else if (i.unid) tags.push(`<span class="tg unid">${t("неопозн.")}${i.ilvl ? " · " + esc(i.ilvl) : ""}</span>`);
+    if (i.variant) tags.push(`<span class="tg">${esc(i.variant.replace(/\|/g, ", "))}</span>`);
+    if (i.note) tags.push(`<span class="tg">${esc(dt(brief(i.note)))}</span>`);
+    if (i.thin && i.chaos != null && i.listings != null) tags.push(`<span class="tg warn" title="${t("Мало лотов")}">${lots(i.listings)}</span>`);
+    const val = entry ? i.total : i.ev;
+    const w0 = !entry && i.ev && maxEv > 0 && !off ? Math.round(i.ev / maxEv * 100) : 0;
+    const w = w0 >= 8 ? w0 : 0;   // slivers read as stray dots
+    const ed = editable() && !i.noact;
+    const url = i.trade && i.trade.url || (i.link_kind !== "exchange" && i.link) || "";
+    const nm = `<span class="nm k-${k}">${esc(i.name)}</span>`;
+    return `<div class="irow${off ? " off" : ""}">
+      <div class="icell"><div class="iname">${url ? `<a class="nml" href="${esc(url)}" target="_blank" rel="noopener">${nm}</a>` : nm}${tags.join("")}</div></div>
+      <div class="ip">${entry ? (i.qty > 1 ? "×" + i.qty : "") : i.odds ? oneIn(i.p) : pct(i.p)}</div>
+      <div class="ipr"${ed ? ` data-manual="${esc(i.key)}" data-name="${esc(i.name)}" data-cur="${i.manual != null ? i.manual : ""}" data-ninja="${refPrice(i) ?? ""}" title="${t("Своя цена")}"` : ""}>${money(i.chaos)}</div>
+      <div class="iev">${i.fine ? fineMoney(val) : money(val)}${w ? `<i style="width:${w}%"></i>` : ""}</div>
+    </div>`;
+  }
+
+  // ---------- version card ----------
+  function verCard(r, v, k) {
+    const tag = t(k === "uber" ? "Убер-версия" : "Обычный");
+    if (!v) return `<article class="ver panel ${k} empty"><div class="vhead"><div><span class="vtag">${tag}</span></div></div><p>${t("Нет убер-версии.")}</p></article>`;
+    const common = mode === "common", p = profitOf(v), other = common ? v.profit : v.profit_common;
+    const all = v.groups.flatMap(g => g.items);
+    const maxEv = Math.max(0, ...all.map(i => i.skip || common && i.rare ? 0 : (i.ev || 0)));
+    const sec = timeOf(r, k), ph = hourOf(r, k), autos = all.filter(i => i.auto);
+    const flags = [];
+    if (v.pending.length) flags.push(`<span class="flag warn">${v.pending.length === 1 ? t("неопознанный не проверен") : t("{n} неопознанных не проверены", {n: v.pending.length})}</span>`);
+    if (v.thin_share >= 0.2) flags.push(`<span class="flag warn">${t("{p}% лута — по 1–4 лотам", {p: Math.round(v.thin_share * 100)})}</span>`);
+    if (v.cost == null) flags.push(`<span class="flag warn">${t("нет цены входа")}</span>`);
+    if (autos.length) flags.push(`<span class="flag">${t("по неопознанным: {x}", {x: esc(autos.map(i => i.name).join(", "))})}</span>`);
+    const entry = v.entry.map(e => itemRow(e, 0, true)).join("");
+    // rows of one block, best first; under the thresholds or without a price -> the dimmed "не в счёт" fold at its end
+    const order = (a, b) => (b.ev || 0) - (a.ev || 0) || b.p - a.p;
+    const block = (gid, list, skipped) => {
+      const out = i => i.skip || i.chaos == null;
+      const rows = list.filter(i => !out(i)).sort(order).map(i => itemRow(i, maxEv, false)), cheap = list.filter(out).sort(order);
+      const fold = cheap.length ? `<details class="more cheap" data-gid="${esc(gid + "|cheap")}"${expanded.has(gid + "|cheap") ? " open" : ""}><summary>${t("не в счёт")} · ${cheap.length}${skipped > 0 ? " · " + moneyT(skipped) : ""}</summary>${cheap.map(i => itemRow(i, maxEv, false, true)).join("")}</details>` : "";
+      return (rows.length > 6
+        ? rows.slice(0, 5).join("") + `<details class="more" data-gid="${esc(gid)}"${expanded.has(gid) ? " open" : ""}><summary>${t("ещё {n}", {n: rows.length - 5})}</summary>${rows.slice(5).join("")}</details>`
+        : rows.join("")) + fold;
+    };
+    // a heading only where the drops exclude each other (one of N, always one astrolabe); the rest drop on their own,
+    // so they go together in one list without a heading
+    const excl = v.groups.filter(g => g.type !== "each"), loose = v.groups.filter(g => g.type === "each");
+    const groups = excl.map(g => {
+      const head = {one_of: t("один из {n}", {n: g.items.length}), astrolabe: t("всегда одна")}[g.type] || "";
+      return `<section class="grp excl"><div class="ghead"><span class="gl">${esc(dt(g.label))}</span><span class="gm">${head}</span><span class="gs">${money(common ? g.ev_common : g.ev)}</span></div>${block(r.id + "|" + k + "|" + g.label, g.items, g.skipped)}</section>`;
+    }).join("") + (loose.length ? `<section class="grp loose">${block(r.id + "|" + k + "|loot", loose.flatMap(g => g.items), loose.reduce((s, g) => s + (g.skipped || 0), 0))}</section>` : "");
+    return `<article class="ver panel ${k}">
+      <div class="vhead"><div><span class="vtag">${tag}</span><h3>${esc(v.name)}</h3></div></div>
+      <div class="kpis">
+        <div class="kpi main"><span class="kl">${t(common ? "Профит без редкого" : "Профит")}</span><b class="${cls(p)}">${money(p, true)}</b>
+          <span class="ks">${t(common ? "с редким лутом" : "без лута &lt;5%")}: <span class="${cls(other)}">${money(other, true)}</span></span></div>
+        <div class="kpi"><span class="kl">${t("Вход")}</span><b>${money(v.cost)}</b></div>
+        <div class="kpi"><span class="kl">${t("Лут в среднем")}</span><b>${money(evOf(v))}</b>${v.skipped_n ? `<span class="ks wrap">${t("не в счёт: {v}", {v: money(v.skipped)})}</span>` : ""}</div>
+        <div class="kpi hour"><span class="kl">${t("В час")}</span><b class="${cls(ph)}">${perHour(ph)}</b><span class="ks"><input class="tin" data-time="${esc(r.id + "|" + k)}" value="${sec ? secT(sec) : ""}" placeholder="${t("мин:сек")}" autocomplete="off" aria-label="${t("Время на одно убийство, мин:сек")}">${t("на убийство")}</span></div>
+        ${payKpi(verPay(r, v, k, common), p, {one: "убийство", few: "убийства", many: "убийств", sec})}
+      </div>
+      ${flags.length ? `<div class="flags">${flags.join("")}</div>` : ""}
+      <section class="grp"><div class="ghead"><span class="gl">${t("Вход")}</span><span class="gm">${v.entry.every(e => e.src === "faustus") ? t("Фауст · poe.ninja") : ""}</span><span class="gs">${money(v.cost)}</span></div>${entry}</section>
+      <div class="colh"><span></span><span>${t("шанс")}</span><span>${t("цена")}</span><span>${t("в среднем")}</span></div>
+      ${groups}
+    </article>`;
+  }
+  // everything of a boss that is sold as an item and counts: both versions' entries and drops, each once
+  const bossKeys = r => [...new Set([r.normal, r.uber].filter(Boolean)
+    .flatMap(v => [...v.entry, ...v.groups.flatMap(g => g.items).filter(i => !i.skip)])
+    .filter(i => i.tradeable).map(i => i.auto ? i.key + "#unid" : i.key))];
+  function renderDetail() {
+    const r = data.rows.find(x => x.id === sel);
+    const fade = shownSel !== r.id;
+    shownSel = r.id;
+    const n = bossKeys(r).length;
+    $("detail").className = "detail" + (fade ? " fade" : "");
+    $("detail").innerHTML = `
+      <div class="dhead">
+        <div class="dtitle"><h2>${esc(r.name)}</h2><div class="dsub">${ruOnly(esc(r.ru) + " · ")}<a href="${esc(r.wiki)}" target="_blank" rel="noopener">${t("шансы на poewiki ↗")}</a></div>
+          ${STATIC ? "" : `<div class="dact"><button class="btn sm" data-refresh="${esc(JSON.stringify(bossKeys(r)))}">${t("Обновить цены босса")}${n ? ` · ${n} · ${waitT(etaS(n))}` : ""}</button></div>`}</div>
+        <div class="dtrend">${trend(r.id)}</div>
+      </div>
+      <div class="vers${r.uber || r.tier !== "league" ? "" : " one"}">${verCard(r, r.normal, "normal")}${r.uber || r.tier !== "league" ? verCard(r, r.uber, "uber") : ""}</div>`;
+  }
+
+  // ---------- header ----------
+  function renderTradeBar() {
+    if (STATIC) return;
+    const tq = data.trade, n = tq.queue.length + (tq.busy ? 1 : 0), s = data.settings || {}, w = data.watch || {total: 0, fresh: 0, wait: 0};
+    let st;
+    const sc = tq.scans || [], act = sc.find(j => j.phase !== "plan") || sc[0];   // the rest wait their turn
+    const scans = act ? `<span class="tb-state busy"><span class="spin"></span>${t("Скан {t}:", {t: esc(act.title)})} <b>${t("{a} из {b}", {a: act.done, b: act.total})}</b> · ${pausedText() ? esc(pausedText()) : t("≈{n} мин", {n: Math.max(1, Math.ceil(act.eta / 60))})}${sc.length > 1 ? ` · ${t("ещё {n}", {n: sc.length - 1})}` : ""} · <button class="lnk" id="scancel">${t("стоп")}</button></span>` : "";
+    const par = (tq.busy_all || []).length;   // checks running at once (the Sota lanes)
+    if (n) st = `<span class="tb-state busy"><span class="spin"></span>${t("Трейд:")} <b>${esc(keyT(tq.busy || tq.queue[0]))}</b>${par > 1 ? ` +${par - 1}` : ""}${tq.queue.length ? ` · ${t("очередь {n}", {n: tq.queue.length})}` : ""} · ${waitT(tq.eta)}${tq.queue.length ? ` · <button class="lnk" id="tcancel">${t("стоп")}</button>` : ""}</span>`;
+    else if (tq.off) st = `<span class="tb-state">${t("Трейд выключен: нет Соты")}</span>`;
+    else if (w.wait > 0 && (s.auto_unid || s.auto_trade)) st = `<span class="tb-state">${t("Трейд: фон ждёт лимит")} · ${t("≈{n} мин", {n: Math.max(1, Math.ceil(w.wait / 60))})}</span>`;
+    else st = `<span class="tb-state">${t("Трейд: очередь пуста")}</span>`;
+    if (tq.error) st += `<span class="s-warn">${t("ошибка: {e}", {e: esc(dt(tq.error))})}</span>`;
+    if (scans) st = n ? st + scans : scans;
+    $("tbar").innerHTML = `${st}
+      <label class="tb-auto"><input type="checkbox" id="autounid"${s.auto_unid ? " checked" : ""}> ${t("неопознанные раз в {x}", {x: everyT(data.unid_every)})}</label>
+      <label class="tb-auto"><input type="checkbox" id="autotrade"${s.auto_trade ? " checked" : ""}> ${t("цены с трейда")}${s.auto_trade && w.total ? ` · <b>${t("{a} из {b}", {a: w.fresh, b: w.total})}</b>` : ""}</label>
+      ${probeCtl()}
+      ${poolChip(tq.pool)}
+      ${pubCtl()}`;
+    renderPool();
+  }
+  // the read-only copy for friends (publish.py; data.publish only from a server that has it): on/off, link, last update
+  function pubCtl() {
+    const p = data.publish;
+    if (!p) return "";
+    const parts = [`<label class="tb-auto"><input type="checkbox" id="pubon"${p.enabled ? " checked" : ""}> ${t("Для друзей")}</label>`];
+    if (p.url) parts.push(`<a href="${esc(p.url)}" target="_blank" rel="noopener">${t("сайт ↗")}</a>`);
+    if (p.busy) parts.push(`<span><span class="spin"></span>${t("публикую…")}</span>`);
+    else if (p.last_ok) parts.push(`<span>${t("обновлено {t}", {t: esc(stampT(p.last_ok))})}</span>`);
+    if (p.error) { const e = dt(p.error); parts.push(`<span class="s-warn" title="${esc(e)}">${esc(e.length > 48 ? e.slice(0, 46) + "…" : e)}</span>`); }
+    if (p.repo && !p.busy) parts.push(`<button class="lnk" id="pubnow">${t("обновить сейчас")}</button>`);
+    if (!p.repo) parts.push(`<button class="lnk" id="pubrepo">${t("репозиторий…")}</button>`);
+    return `<span class="tb-pub">${parts.join(" · ")}</span>`;
+  }
+  async function setRepo() {   // the GitHub repository the copy goes to; true when the server took it
+    const cur = (data.publish || {}).repo || "";
+    const repo = (prompt(t("Репозиторий GitHub: https://github.com/…/….git"), cur) || "").trim();
+    if (!repo || repo === cur) return false;
+    const r = await fetch("/api/publish", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({repo})}).catch(() => null);
+    if (!r || !r.ok) { const d = r ? await r.json().catch(() => ({})) : {}; alert(dt(d.error || d.message) || t("не сохранилось")); return false; }
+    load();
+    return true;
+  }
+  // the unidentified look-ups: once per unique drop, on this command (the user, 2026-11-24)
+  function probeCtl() {
+    const p = data.probes || {total: 0, done: 0, auto: 0};
+    if (!p.total) return "";
+    const left = p.total - p.done;
+    return `<span class="tb-auto">${t("неопозн. дороже:")} <b>${p.auto}</b> · ${t("{a} из {b}", {a: p.done, b: p.total})} · <button class="lnk" id="probebtn" data-redo="${left ? "" : "1"}">${left ? t("проверить {n}", {n: left}) : t("перепроверить")}</button></span>`;
+  }
+  // ---------- Sota: the trade requests through VPN locations, 1 000 per address ----------
+  let poolOpen = store.get("bp-pool", "0") === "1" || location.hash === "#pool";   // #pool: a link straight to the Sota panel
+  const pooled = () => !!(data && data.trade.pool && data.trade.pool.enabled);
+  function poolChip(p) {
+    if (!p) return "";
+    let x;
+    if (!p.enabled) x = t("выкл.");
+    else if (p.busy) x = `<span class="spin"></span>${esc(dt(p.busy))}…`;
+    else if (p.error) x = `<span class="s-warn">${esc(dt(p.error))}</span>`;
+    else if (p.current) x = `${esc(p.current.emoji || "")} ${esc(dt(p.current.name))} · <b>${t("{a} из {b}", {a: p.current.used ?? 0, b: p.limit})}</b>`;
+    else x = t("ждёт запроса");
+    return `<button class="tb-pool" id="poolchip" aria-expanded="${poolOpen}" aria-controls="poolp" title="${t("Настройки Соты")}">${t("Сота: {x}", {x})}</button>`;
+  }
+  function renderPool() {
+    const p = data && data.trade.pool;
+    $("poolp").hidden = !poolOpen || !p;
+    if (!p) return;
+    $("ppon").checked = p.enabled;
+    $("ppkey").textContent = dt(p.key) || t("не задан");
+    const pr = p.profile || {};
+    const exp = pr.expire ? new Date(pr.expire).toLocaleDateString(LOC()) : "";
+    $("ppsub").textContent = [exp && t("подписка до {d}", {d: exp}), pr.limit === 0 && t("трафик без лимита"), p.locations && t("локаций: {n}", {n: p.locations}), dt(p.list_error)].filter(Boolean).join(" · ");
+    $("pplist").innerHTML = (p.ips || []).map(ip => `<span class="pp-ip${ip.current || ip.lane ? " cur" : ""}"${ip.why ? ` title="${esc(t("ушёл: {w}", {w: dt(ip.why)}))}"` : ""}>${ip.current ? "● " : ip.lane ? "◦ " : ""}${esc(dt(ip.loc || ""))} ${esc(ip.ip)} · ${ip.rest > 0 ? t("отдыхает до {t}", {t: hhmm(now() + ip.rest)}) : `<b>${t("{a} из {b}", {a: ip.used ?? 0, b: p.limit})}</b>`}</span>`).join("")
+      || `<span class="pp-ip">${t("адресов ещё нет")}</span>`;
+  }
+  // a moment as "23:40", or "3 дек. 23:40" when not today (unix seconds, milliseconds or an ISO string)
+  function stampT(p) {
+    const ms = typeof p === "number" ? (p > 1e12 ? p : p * 1000) : Date.parse(p);
+    if (!isFinite(ms)) return "—";
+    const d = new Date(ms), hm = d.toLocaleTimeString(TLOC(), {hour: "2-digit", minute: "2-digit"});
+    return d.toDateString() === new Date().toDateString() ? hm : t("{date} {time}", {date: d.toLocaleDateString(LOC(), {day: "numeric", month: "short"}), time: hm});
+  }
+  function updateFresh() {
+    if (!data) return;
+    if (STATIC) {
+      const n = myCount();
+      $("fresh").innerHTML = `<span>${t("данные от <b>{t}</b>", {t: esc(stampT(S.pub))})}</span>${n ? `<span class="mine-n">${t("мои правки: <b>{n}</b>", {n})} · <button class="lnk" id="myreset">${t("сбросить")}</button></span>` : ""}`;
+      return;
+    }
+    const f = data.faustus, s = data.stash;
+    $("faustus").disabled = f.busy;
+    $("faustus").textContent = t(f.busy ? "Проверяю Фауста…" : "Проходки и Фауст");
+    // one moment for all prices: the last general update (Faustus' prices, poe.ninja's uniques); trade checks run on their own
+    const parts = [], last = Math.max(f.checked || 0, s.fetched || 0);
+    if (f.busy || s.busy) parts.push(t("обновляю цены…"));
+    else parts.push(last ? `<span>${t("цены обновлены <b>{t}</b>", {t: esc(stampT(last))})}</span>` : t("загружаю цены…"));
+    if (data.errors && data.errors.length) parts.push(`<span class="err" title="${esc(data.errors.map(dt).join("; "))}">${t("poe.ninja: ошибки ({n})", {n: data.errors.length})}</span>`);
+    $("fresh").innerHTML = parts.filter(Boolean).join(" · ");
+  }
+  // ---------- вкладка «Вскрытие» ----------
+  const SCAN_MIN = {eye: 45, sv: 3, ff: 25, ffl: 25, toh: 2, ie: 35};   // one way out; over the Sota lanes data.trade.scan_x times faster
+  const scanMin = ds => Math.max(1, Math.ceil((SCAN_MIN[ds] || 10) / (data && data.trade && data.trade.scan_x || 1)));
+  const oneIn = o => o > 0 ? t("1 из {n}", {n: Math.round(1 / o).toLocaleString(LOC())}) : "—";
+  const pausedText = () => data && data.trade.paused > 0 ? t("пауза ≈{n} мин: лимит трейда", {n: Math.max(1, Math.ceil(data.trade.paused / 60))}) : "";
+  const pctS = p => { const v = p * 100; return v.toLocaleString(LOC(), {maximumFractionDigits: v >= 10 ? 0 : v >= 1 ? 1 : v >= 0.1 ? 2 : 3}) + "%"; };
+  const divs = n => n.toLocaleString(LOC(), {maximumFractionDigits: 2}) + " div";
+  const ranged = m => m.kind === "combo" && m.ev - m.ev_low > 0.5;   // pairs priced two ways: a low and a high bound
+  const span = (lo, hi, signed, bare) => `<span class="${signed ? cls(lo) : ""}">${money(lo, signed, bare)}</span><span class="rsep">…</span><span class="${signed ? cls(hi) : ""}">${money(hi, signed, bare)}</span>`;
+  // ---------- payback: the currency it takes until a series of attempts has paid for itself ----------
+  function runsT(n, w) {
+    const r = Math.round(n);
+    if (n >= 9.5 || Math.abs(n - r) < 0.05) return r.toLocaleString(LOC()) + " " + plural(r, w.one, w.few, w.many);
+    return n.toLocaleString(LOC(), {maximumFractionDigits: 1}) + " " + plural(2, w.one, w.few, w.many);   // "2,4 убийства": the "few" form, in English the plural
+  }
+  const payT = pay => !pay ? t("не окупается") : pay.lost >= 0.05 ? t("от {v}", {v: moneyT(pay.bank)}) : moneyT(pay.bank);
+  // the currency to have in stock, the attempts it takes on average (and the time, with a kill time), the stock that
+  // covers 9 series of 10
+  function payKpi(pay, profit, w, extra) {
+    if (profit == null || (!pay && profit > 0)) return "";
+    let body;
+    if (!pay) body = `<b class="neg">${t("не окупается")}</b>`;
+    else {
+      const ks = [`≈${runsT(pay.runs, w)}${w.sec ? ` · ≈${durT(pay.runs * w.sec)}` : ""}`];
+      if (pay.bank90 > pay.bank * 1.05) ks.push(t("в 9 из 10: {v}", {v: moneyT(pay.bank90)}));
+      if (pay.lost >= 0.05) ks.push(`<span class="s-warn">${t("ненадёжно")}</span>`);
+      body = `<b>${pay.lost >= 0.05 ? t("от {v}", {v: money(pay.bank)}) : money(pay.bank)}</b><span class="ks">${ks.join(" · ")}</span>`;
+    }
+    return `<div class="kpi pay"><span class="kl">${t("Чтобы окупиться, нужно")}</span>${body}${extra ? `<span class="ks">${extra}</span>` : ""}</div>`;
+  }
+  function modText(m, id) {
+    const d = m.defs[id];
+    if (!d) return esc(id);
+    if (m.kind === "variant") return esc(d.label);
+    const t = d.text, at = t.lastIndexOf(d.group);
+    return at < 0 ? esc(t) : `${esc(t.slice(0, at))}<span class="au">${esc(d.group)}</span>${esc(t.slice(at + d.group.length))}`;
+  }
+  function tradeUrl(m, ids) {
+    if (ids.length === 1 && m.urls && m.urls[ids[0]]) return m.urls[ids[0]];   // the scan's own search of this mod
+    if (!m.query || !odata.site) return "";
+    const q = JSON.parse(JSON.stringify(m.query));
+    q.query.stats = [{type: "and", filters: ids.map(id => { const [base, opt] = id.split("|"); return opt ? {id: base, value: {option: +opt}} : {id}; })}];
+    return `${odata.site}/${encodeURIComponent(odata.league)}?q=${encodeURIComponent(JSON.stringify(q))}`;
+  }
+  const tradeLink = url => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${t("трейд ↗")}</a>` : "";
+  function scanBox(m) {
+    const j = STATIC ? null : m.job, mins = scanMin(m.ds);
+    const when = m.t ? t("цены с трейда: {ago}", {ago: ago(m.t)}) : t("цен с трейда нет");
+    if (STATIC) return `<div class="oscan"><span>${when}</span></div>`;
+    if (j && j.state === "run" && j.phase === "plan") return `<div class="oscan"><span><span class="spin"></span>${t("В очереди на скан")} · <button class="lnk" data-scancel>${t("стоп")}</button></span></div>`;
+    if (j && j.state === "run") {
+      const w = j.total ? Math.round(j.done / j.total * 100) : 0;
+      const phase = t({plan: "список", mods: "цены модов", pairs: "пары", variants: "варианты"}[j.phase] || "");
+      return `<div class="oscan"><span><span class="spin"></span>${t("Скан: {p}", {p: phase})} · <b>${t("{a} из {b}", {a: j.done, b: j.total})}</b> · ${t("≈{n} мин", {n: Math.max(1, Math.ceil(j.eta / 60))})} · <button class="lnk" data-scancel>${t("стоп")}</button></span>
+        <span class="pbar"><i style="width:${w}%"></i></span>${pausedText() ? `<span class="s-warn">${esc(pausedText())}</span>` : j.now ? `<span class="pnow">${esc(dt(j.now))}</span>` : ""}</div>`;
+    }
+    const err = j && j.state === "error" ? `<span class="s-warn" title="${esc(dt(j.error || ""))}">${t("скан прервался")}</span>` : j && j.state === "cancelled" ? `<span>${t("скан остановлен")}</span>` : "";
+    return `<div class="oscan"><button class="btn pri" data-scan="${esc(m.ds)}" data-min="${mins}">${t(m.t ? "Обновить цены с трейда" : "Собрать цены с трейда")} · ${t("≈{n} мин", {n: mins})}</button><span>${when}</span>${err}</div>`;
+  }
+  function compRow(m, c, maxEv) {
+    const kindName = t({s: "один мод", p: "пара одной ауры", v: ""}[c.kind]);
+    const w0 = maxEv > 0 ? Math.round(c.ev / maxEv * 100) : 0, w = w0 >= 8 && !c.thin ? w0 : 0;
+    const src = [kindName, t("цена по {n}", {n: c.n + " " + plural(c.n, "лоту", "лотам", "лотам")}), tradeLink(tradeUrl(m, c.ids))].filter(Boolean);
+    const isrc = `<span class="isrc">${src.map(p => `<span class="sp">${p}</span>`).join("")}</span>`;
+    return `<div class="orow2${c.thin ? " thin" : ""}">
+      <div class="icell">${c.kind === "v" ? `<div class="iname"><span class="om">${modText(m, c.ids[0])}</span>${m.mods.some(r => r.hi && r.id === c.ids[0]) ? `<span class="tg unid">${t("только ilvl 87")}</span>` : ""}${isrc}</div>`
+        : c.ids.map(id => `<div class="om">${modText(m, id)}</div>`).join("") + isrc}</div>
+      <div class="ip">${oneIn(c.odds)}</div><div class="ipr">${money(c.price)}</div>
+      <div class="iev">${c.thin ? "+" : ""}${money(c.ev)}${w ? `<i style="width:${w}%"></i>` : ""}</div></div>`;
+  }
+  function foldRows(rows, keep, gid, word) {
+    if (rows.length <= keep + 1) return rows.join("");
+    return rows.slice(0, keep).join("") + `<details class="more" data-gid="${esc(gid)}"${expanded.has(gid) ? " open" : ""}><summary>${t(word, {n: rows.length - keep})}</summary>${rows.slice(keep).join("")}</details>`;
+  }
+  function renderOpenBoard() {
+    $("orows").innerHTML = odata.models.map(m => {
+      const p = m.ready ? m.profit : null, rng = m.ready && m.unid != null && ranged(m);
+      const job = !STATIC && m.job && m.job.state === "run";
+      const line = !m.ready ? (job ? (m.job.phase === "plan" ? t("в очереди на скан") : t("скан: {a} из {b}", {a: m.job.done, b: m.job.total})) : t("цен ещё нет"))
+        : t("неопозн. {u} → {v}", {u: m.unid != null ? moneyT(m.unid, false, true) : "—", v: ranged(m) ? moneyT(m.ev_low, false, true) + " … " + moneyT(m.ev, false, true) : t("в среднем {v}", {v: moneyT(m.ev, false, true)})});
+      return `<li class="brow${m.id === osel ? " on" : ""}" data-id="${esc(m.id)}" tabindex="${m.id === osel ? 0 : -1}" role="option" aria-selected="${m.id === osel}">
+        <div class="bn"><span class="en">${esc(m.title)}</span><span class="ru">${esc(dt(m.sub))}</span></div>
+        <div class="ol"><span class="ot">${esc(line)}</span><span class="bv${rng ? "" : " " + cls(p)}">${rng ? span(m.profit_low, m.profit, true, true) : money(p, true)}</span></div></li>`;
+    }).join("");
+  }
+  function renderOpenDetail() {
+    const m = odata.models.find(x => x.id === osel), el = $("odetail");
+    const fade = oShown !== m.id;
+    oShown = m.id;
+    el.className = "detail" + (fade ? " fade" : "");
+    const combo = m.kind === "combo";
+    const head = `<div class="dhead"><div class="dtitle"><h2>${esc(m.title)}</h2><div class="dsub">${esc(dt(m.sub))}${m.ready ? ` · ${m.M} ${combo ? plural(m.M, "мод", "мода", "модов") : plural(m.M, "вариант", "варианта", "вариантов")}${combo ? ` · ${m.combos.toLocaleString(LOC())} ${plural(m.combos, "комбинация", "комбинации", "комбинаций")}` : ""}` : ""}</div></div>${scanBox(m)}</div>`;
+    if (!m.ready) {
+      const job = !STATIC && m.job && m.job.state === "run";
+      el.innerHTML = head + `<div class="oempty panel ocard">${job ? (m.job.phase === "plan" ? t("В очереди на скан.") : t("Идёт скан: {a} из {b}.", {a: m.job.done, b: m.job.total})) : t("Цен ещё нет.")}</div>`;
+      return;
+    }
+    const thrT = divs(odata.min_div);
+    const margin = m.unid != null && m.ev > 0 ? 1 - m.unid / m.ev : null;
+    const marginT = margin == null ? "" : margin >= 0 ? t("запас {p}%", {p: Math.round(margin * 100)}) : t("нужно на {p}% дороже", {p: Math.round((m.unid / m.ev - 1) * 100)});
+    const mine = m.unid_src === "mine";
+    const edit = STATIC ? ` <button class="ib${mine ? " man" : ""}" data-manual="${esc(m.unid_key)}" data-name="${esc(m.title + " · " + dt(m.sub))}" data-cur="${mine ? m.unid : ""}" data-ninja="${mine ? m.unid_snap ?? "" : m.unid ?? ""}" title="${t("Своя цена")}">✎</button>` : "";
+    const srcT = mine ? `<b class="s-man">${t("своя")}</b>` : t(m.unid_src === "manual" ? (STATIC ? "вручную" : "ваша цена") : "трейд");
+    const unidSub = m.unid == null ? `<span class="s-warn">${t("нет свежей цены")}</span>${STATIC ? edit : ` · <button class="lnk" data-trade="${esc(m.unid_key)}">${t("проверить")}</button>`}`
+      : `${srcT}${m.unid_t && !mine ? " " + ago(m.unid_t) : ""}${STATIC ? edit : ` · <button class="lnk" data-trade="${esc(m.unid_key)}">${t("обновить")}</button>`}`;
+    const flags = [], rng = m.unid != null && ranged(m);
+    if (ranged(m)) flags.push(`<span class="flag warn">${t("пары — по ценам выставления")}</span>`);
+    if (combo && !m.pairs_ready) flags.push(`<span class="flag warn">${t("пары досканированы не все")}</span>`);
+    if (m.ev_extra > 0) flags.push(`<span class="flag warn">${t("ещё {v} по 1–{n} лотам", {v: moneyT(m.ev_extra, true), n: odata.min_listings - 1})}</span>`);
+    if (m.t && now() - m.t > 86400) flags.push(`<span class="flag warn">${t("цены старше суток")}</span>`);
+    const names = [t("не продастся"), ...odata.buckets.map((b, i) => i + 1 < odata.buckets.length ? `${b}–${odata.buckets[i + 1]} div` : `${b}+ div`)];
+    const dist = m.dist.map((p, i) => ({p, name: names[i], c: "b" + i}));
+    if (m.dist_low > 0) dist.splice(1, 0, {p: m.dist_low, name: t("до {b} div", {b: odata.buckets[0]}), c: "b1"});
+    const maxEv = Math.max(0, ...m.comps.map(c => c.ev));
+    const comps = m.comps.map(c => compRow(m, c, maxEv)), extras = m.extras.map(c => compRow(m, c, 0));
+    const colh = (a) => `<div class="ocolh"><span>${t(a)}</span><span>${t("шанс")}</span><span>${t("цена")}</span><span>${t("в среднем")}</span></div>`;
+    const all = m.mods.map(r => {
+      const low = r.price < m.threshold;
+      const tag = combo ? (r.paired ? `<span class="tg unid">${t("есть пара")}</span>` : "") : (r.hi ? `<span class="tg unid">${t("только ilvl 87")}</span>` : "") + (r.total < odata.min_listings && !low ? `<span class="tg warn">${t("мало лотов")}</span>` : "");
+      const src = [lots(r.total), tradeLink(tradeUrl(m, [r.id]))].filter(Boolean).map(p => `<span class="sp">${p}</span>`).join("");
+      return `<div class="orow2${low ? " off" : ""}"><div class="icell"><div class="iname"><span class="om">${modText(m, r.id)}</span>${tag}<span class="isrc">${src}</span></div></div><div class="ip"></div><div class="ipr">${money(r.price)}</div><div class="iev"></div></div>`;
+    });
+    const gid = "open|" + m.id;
+    const kindEv = k => m.comps.filter(c => c.kind === k).reduce((a, c) => a + c.ev, 0);
+    const byKind = [["s", "одиночные моды"], ["p", "пары"]].filter(([k]) => kindEv(k) > 0).map(([k, n]) => `${t(n)} ${moneyT(kindEv(k))}`).join(" · ");
+    const pay = openPay(m, false);
+    el.innerHTML = head + `<article class="ver panel uber ocard">
+      <div class="kpis okpis">
+        <div class="kpi main"><span class="kl">${t("Профит за вскрытие")}</span>${rng
+          ? `<b>${span(m.profit_low, m.profit, true)}</b>`
+          : `<b class="${cls(m.profit)}">${money(m.profit, true)}</b><span class="ks">${marginT}</span>`}</div>
+        <div class="kpi"><span class="kl">${t("Неопознанный")}</span><b>${money(m.unid)}</b><span class="ks">${unidSub}</span></div>
+        <div class="kpi"><span class="kl">${t("Выручка в среднем")}</span><b>${ranged(m) ? span(m.ev_low, m.ev) : money(m.ev)}</b></div>
+        <div class="kpi"><span class="kl">${t("Продастся")}</span><b>${pctS(m.p_sell)}</b><span class="ks">${t("дороже {v}", {v: thrT})}</span></div>
+        <div class="kpi"><span class="kl">${t("Окупится")}</span><b>${m.p_back == null ? `<span class="na">—</span>` : pctS(m.p_back)}</b><span class="ks">${t("одно вскрытие")}</span></div>
+        ${payKpi(pay, m.profit, {one: "вскрытие", few: "вскрытия", many: "вскрытий"}, rng && pay ? t("нижняя оценка: {v}", {v: payT(openPay(m, true))}) : "")}
+      </div>
+      ${flags.length ? `<div class="flags">${flags.join("")}</div>` : ""}
+      <section class="grp"><div class="ghead"><span class="gl">${t("Как менялся профит")}</span></div>
+        <div class="dtrend otrend">${trend(m.id, {key: "o", names: [t("по одиночным модам"), t(rng ? "по ценам лотов" : "профит за вскрытие")]})}</div></section>
+      <section class="grp"><div class="ghead"><span class="gl">${t("Что выпадает")}</span></div>
+        <div class="dist" role="img" aria-label="${t("Распределение исходов")}">${dist.map(d => d.p > 0 ? `<i class="${d.c}" style="width:${(d.p * 100).toFixed(2)}%" title="${esc(d.name + ": " + pctS(d.p))}"></i>` : "").join("")}</div>
+        <div class="dleg">${dist.map(d => `<span><i class="${d.c}"></i>${esc(d.name)} <b>${pctS(d.p)}</b></span>`).join("")}</div></section>
+      <section class="grp"><div class="ghead"><span class="gl">${t("Откуда выручка")}</span><span class="gm">${combo ? byKind : t("варианты дороже {v}", {v: thrT})}</span><span class="gs">${money(m.ev)}</span></div>
+        ${comps.length ? colh(combo ? "исход" : "вариант") + foldRows(comps, combo ? 16 : 20, gid + "|c", "ещё {n}") : `<p class="oempty">${t("Нет исходов дороже {v}.", {v: thrT})}</p>`}</section>
+      ${extras.length ? `<section class="grp"><div class="ghead"><span class="gl">${t("Меньше {n} лотов", {n: odata.min_listings})}</span><span class="gm">${t("не в расчёте")}</span><span class="gs s-warn">${money(m.ev_extra, true)}</span></div>${colh(combo ? "исход" : "вариант") + foldRows(extras, 5, gid + "|x", "ещё {n}")}</section>` : ""}
+      <section class="grp"><details class="more" data-gid="${esc(gid + "|all")}"${expanded.has(gid + "|all") ? " open" : ""}><summary>${t(combo ? "Все моды поодиночке" : "Все варианты")} · ${all.length}</summary>${colh(combo ? "мод" : "вариант")}${all.join("")}</details></section>
+    </article>`;
+  }
+  function renderOpen() {
+    if (!odata) { $("odetail").innerHTML = `<div class="loading">${t("Загружаю…")}</div>`; return; }
+    if (document.activeElement !== $("mindiv")) $("mindiv").value = odata.min_div;
+    if (!odata.models.length) { $("odetail").innerHTML = `<div class="loading">${t("Цен ещё нет")}</div>`; return; }
+    if (!odata.models.some(m => m.id === osel)) osel = odata.models[0].id;
+    renderOpenBoard();
+    renderOpenDetail();
+  }
+  async function loadOpen(force) {
+    if (STATIC) {
+      try { if (!(await snapOf("open"))) return; deriveOpen(); if (tab === "open") renderOpen(); } catch (e) {}
+      return;
+    }
+    try {
+      const d = await (await fetch("/api/open", {cache: "no-store"})).json();
+      const changed = force || !odata || d.rev !== odata.rev;
+      odata = d;
+      if (changed && tab === "open") renderOpen();
+    } catch (e) {}
+  }
+  // ---------- вкладка «Карты»: профит от сдачи сета гадальных карт ----------
+  const roiT = r => { if (r == null) return ""; const v = Math.round(r * 100); return (v > 0 ? "+" : v < 0 ? MINUS : "") + Math.abs(v).toLocaleString(LOC()) + "%"; };
+  // in words, as cards.py writes it (the recomputed card doubts are data: Russian); timesUI: the page's own
+  const timesT = x => { const r = Math.round(x * 10) / 10; return r % 1 ? r.toLocaleString("ru-RU") + " раза" : r + " " + pluralRu(r, "раз", "раза", "раз"); };
+  const timesUI = x => lang === "en" ? (Math.round(x * 10) / 10).toLocaleString("en-US") + "×" : timesT(x);
+  const cKey = r => csort === "roi" ? (r.roi ?? -Infinity) : (r.profit ?? -Infinity);
+  const cGroups = [   // [id, title, rows of it, folded unless opened]
+    ["good", "В плюс", r => r.profit > 0 && !r.doubts.length, false],
+    ["doubt", "В плюс, но ненадёжно", r => r.profit > 0 && r.doubts.length > 0, false],
+    ["neg", "В минус", r => r.profit != null && r.profit <= 0, true],
+    ["none", "Награду не оценить", r => r.profit == null, true],
+  ];
+  const cardTradeKeys = r => r.options.filter(o => o.tradeable).map(o => o.key);
+  function cMatch(r) {
+    if (!cfind) return true;
+    const q = cfind.toLowerCase();
+    return r.name.toLowerCase().includes(q) || (r.reward || "").toLowerCase().includes(q);
+  }
+  function renderCardBoard() {
+    const rows = cdata.rows.filter(cMatch);
+    const html = cGroups.map(([id, title, test, folded]) => {
+      const part = rows.filter(test).sort((a, b) => cKey(b) - cKey(a) || a.name.localeCompare(b.name));
+      if (!part.length) return "";
+      const open = cfind || !folded || cOpen.has(id) || part.some(r => r.name === csel);
+      const head = `<li class="bgrp${folded && !cfind ? " fold" : ""}" role="presentation"${folded && !cfind ? ` data-cfold="${id}" title="${t(open ? "Свернуть" : "Показать")}"` : ""}><span>${t(title)} · ${part.length}${folded && !cfind ? (open ? " ▴" : " ▾") : ""}</span></li>`;
+      if (!open) return head;
+      return head + part.map(r => {
+        const wait = r.status === "pending" ? `<span class="pdot" title="${t("Не проверено на трейде")}">•</span>` : "";
+        const mine = r.card.mine || r.options.some(o => o.mine) ? `<span class="tg mine">${t("своя")}</span> ` : "";
+        const sub = r.profit == null ? esc(dt(brief(r.why)) || t("нет цены")) : id === "doubt" ? `<span class="warn">${esc(r.doubts.map(dt).join(", "))}</span>`
+          : `${t("сет <b>{a}</b> → награда <b>{b}</b>", {a: moneyT(r.cost, false, true), b: moneyT(r.value, false, true)})}${r.roi != null ? ` · <span class="${r.roi > 0 ? "pos" : "neg"}">${roiT(r.roi)}</span>` : ""}`;
+        return `<li class="brow crow${r.name === csel ? " on" : ""}" data-id="${esc(r.name)}" tabindex="${r.name === csel ? 0 : -1}" role="option" aria-selected="${r.name === csel}">
+          <div class="bn"><span class="en">${esc(r.name)}</span><span class="ru">${esc(r.reward)}</span></div>
+          <div class="ol"><span class="ot">${mine}${sub}</span><span class="bv ${cls(r.profit)}">${r.profit == null ? `<span class="na">—</span>` : money(r.profit, true)}${wait}</span></div></li>`;
+      }).join("");
+    }).join("");
+    const d = cdata.deck, deckHit = !cfind || /stacked|deck|колод/i.test(cfind);
+    const deckRow = d && d.ready && deckHit ? `<li class="bgrp" role="presentation"><span>${t("Колода")}</span></li>
+      <li class="brow crow${csel === "__deck" ? " on" : ""}" data-id="__deck" tabindex="${csel === "__deck" ? 0 : -1}" role="option" aria-selected="${csel === "__deck"}">
+        <div class="bn"><span class="en">Stacked Deck</span><span class="ru">${t("случайная карта")}</span></div>
+        <div class="ol"><span class="ot">${t("колода <b>{a}</b> → карта в среднем <b>{b}</b>", {a: moneyT(d.cost, false, true), b: moneyT(d.ev, false, true)})}</span><span class="bv ${cls(d.profit)}">${money(d.profit, true)}</span></div></li>` : "";
+    $("crows").innerHTML = deckRow + html || `<li class="cmore">${t(cfind ? "Ничего не нашлось" : "Карт нет")}</li>`;
+    document.querySelectorAll("[data-csort]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.csort === csort)));
+  }
+  function renderCardDetail() {
+    const r = cdata.rows.find(x => x.name === csel), el = $("cdetail");
+    const fade = cShown !== r.name;
+    cShown = r.name;
+    el.className = "detail" + (fade ? " fade" : "");
+    const k = r.options.length, keys = cardTradeKeys(r);
+    const btn = keys.length && !STATIC ? `<button class="btn sm" data-trade-all="${esc(JSON.stringify(keys))}">${t("Проверить награду на трейде")} · ${waitT(etaS(keys.length))}</button>` : "";
+    const head = `<div class="dhead"><div class="dtitle"><h2>${esc(r.name)}</h2><div class="dsub">${t("стопка {n} · награда: {r}", {n: r.stack, r: esc(r.reward)})}${r.href ? ` · <a href="${esc(r.href)}" target="_blank" rel="noopener">poedb ↗</a>` : ""}</div>${btn ? `<div class="dact">${btn}</div>` : ""}</div></div>`;
+    const flags = [];
+    if (r.status === "pending") flags.push(`<span class="flag warn">${t("награда не проверена на трейде")}</span>`);
+    if (r.scarce) flags.push(`<span class="flag warn">${t("оборот за сутки {v} — меньше сета", {v: moneyT(r.volume)})}</span>`);
+    for (const o of r.options) if (o.variants) flags.push(o.hi != null && !o.mine
+      ? `<span class="flag warn">${esc(o.name)}: ${o.variants} ${plural(o.variants, "вариант", "варианта", "вариантов")} · ${t("в расчёте {a}, среднее {b}", {a: moneyT(o.chaos), b: moneyT(o.hi)})}</span>`
+      : `<span class="flag">${esc(o.name)}: ${o.variants} ${plural(o.variants, "вариант", "варианта", "вариантов")}</span>`);
+    if (r.thin.length) flags.push(`<span class="flag warn">${t("мало лотов: {x}", {x: esc(r.thin.join(", "))})}</span>`);
+    for (const o of r.options) if (o.premium >= 1.5) flags.push(`<span class="flag warn">${t("порченые {name} дороже обычных в {x}", {name: esc(o.name), x: esc(timesUI(o.premium))})}</span>`);
+    const card = Object.assign({}, r.card, {category: "DivinationCard", tradeable: false, pending: false});
+    const specT = s => s ? [s.gem_level && t("ур. {n}", {n: s.gem_level}), s.quality && t("кач. {n}%", {n: s.quality}), s.corrupted && t("порченый")].filter(Boolean).join(", ") : "";
+    const view = o => Object.assign({}, o, {pending: false, note: o.pending ? t("ждёт трейда") : null, rare: false, skip: null, ev: o.total == null ? null : o.total / k,
+                                             variant: specT(o.spec) || null});
+    const opts = r.options.map(view);
+    const maxEv = Math.max(0, ...opts.map(o => o.ev || 0));
+    const rewardRows = k > 1 ? opts.map(o => itemRow(o, maxEv, false)).join("") : opts.map(o => itemRow(o, 0, true)).join("");
+    const srcName = {trade: t("трейд"), unid: t("трейд, неопознанные"), ninja: "poe.ninja", faustus: t("курс Фауста"), manual: t(STATIC ? "вручную" : "ваша цена")};
+    el.innerHTML = head + `<article class="ver panel uber ocard">
+      <div class="kpis">
+        <div class="kpi main"><span class="kl">${t("Профит за сет")}</span><b class="${cls(r.profit)}">${money(r.profit, true)}</b><span class="ks wrap">${r.roi != null ? t("{r} к вложениям", {r: roiT(r.roi)}) : esc(dt(brief(r.why)) || "")}</span></div>
+        <div class="kpi"><span class="kl">${t("Сет")}</span><b>${money(r.cost)}</b><span class="ks wrap">${r.stack} × ${moneyT(r.card.chaos)}${r.card.mine ? ` (${t("своя")})` : r.card.src === "manual" ? ` (${srcName.manual})` : " " + t("у Фауста")}</span></div>
+        <div class="kpi"><span class="kl">${t("Награда")}</span><b>${money(r.value)}</b><span class="ks wrap">${k > 1 ? t("среднее из {n}", {n: k}) : r.options[0] ? (r.options[0].mine ? t("своя") : esc(srcName[r.options[0].src] || t("нет цены"))) : ""}</span></div>
+        <div class="kpi"><span class="kl">${t("Оборот у Фауста")}</span><b>${r.volume != null ? money(r.volume) : `<span class="na">—</span>`}</b><span class="ks wrap">${t("за сутки")}</span></div>
+      </div>
+      ${flags.length ? `<div class="flags">${flags.join("")}</div>` : ""}
+      <section class="grp"><div class="ghead"><span class="gl">${t("Сет")}</span><span class="gm">${t("Фауст · poe.ninja")}</span><span class="gs">${money(r.cost)}</span></div>${itemRow(card, 0, true)}</section>
+      <div class="colh"><span></span><span>${k > 1 ? t("шанс") : ""}</span><span>${t("цена")}</span><span>${t(k > 1 ? "в среднем" : "всего")}</span></div>
+      <section class="grp"><div class="ghead"><span class="gl">${t("Награда")}</span><span class="gm">${k > 1 ? t("одна из {n}", {n: k}) : ""}</span><span class="gs">${money(r.value)}</span></div>${rewardRows || `<p class="oempty">${esc(dt(brief(r.why)) || t("Награда не распознана"))}</p>`}</section>
+    </article>`;
+  }
+  function renderCards() {
+    if (document.activeElement !== $("cardmin")) $("cardmin").value = cdata ? cdata.min : 2;
+    if (!cdata) { $("cdetail").innerHTML = `<div class="loading">${t("Загружаю…")}</div>`; return; }
+    $("tradecards").textContent = `${t("Трейд: награды")} (${(cdata.reward_keys || []).length})`;
+    if (!cdata.rows.length) {
+      $("crows").innerHTML = "";
+      $("cdetail").innerHTML = `<div class="loading">${cdata.error ? `<span class="err">${esc(dt(cdata.error))}</span>` : t("Цен ещё нет")}</div>`;
+      return;
+    }
+    if (csel === "__deck" && !(cdata.deck && cdata.deck.ready)) csel = "";
+    if (csel !== "__deck" && !cdata.rows.some(r => r.name === csel)) csel = (cdata.rows.find(r => r.profit > 0 && !r.doubts.length) || cdata.rows[0]).name;
+    renderCardBoard();
+    if (csel === "__deck") renderDeckDetail(); else renderCardDetail();
+  }
+  // ---------- Stacked Deck (on the card tab) ----------
+  function renderDeckDetail() {
+    const d = cdata.deck, el = $("cdetail");
+    const fade = cShown !== "__deck";
+    cShown = "__deck";
+    el.className = "detail" + (fade ? " fade" : "");
+    const head = `<div class="dhead"><div class="dtitle"><h2>Stacked Deck</h2><div class="dsub">${t("случайная карта · шансы: Prohibited Library, {p}", {p: esc(d.patch)})} · <a href="${esc(d.sheet)}" target="_blank" rel="noopener">${t("таблица ↗")}</a></div></div>
+      <div class="dtrend">${trend("deck", {key: "s", names: [t("с мелочью"), t("профит за колоду")]})}</div></div>`;
+    const flags = [];
+    if (d.latest && d.latest !== d.patch) flags.push(`<span class="flag warn">${t("для {v} данных пока мало", {v: esc(d.latest)})}</span>`);
+    flags.push(`<span class="flag">${t("мелочь дешевле {v}: {n} {w}, {p}", {v: chaosT(d.min), n: d.junk_n, w: plural(d.junk_n, "карта", "карты", "карт"), p: pctS(d.junk_p)})}</span>`);
+    if (d.unpriced.length) flags.push(`<span class="flag">${t("без цены: {x}", {x: `${d.unpriced.length} ${plural(d.unpriced.length, "карта", "карты", "карт")}, ${pctS(d.unpriced_p)}`})}</span>`);
+    if (d.disabled.length) flags.push(`<span class="flag">${t("отключено в патче: {n}", {n: d.disabled.length})}</span>`);
+    if (d.new.length) flags.push(`<span class="flag">${t("нет в весах: {n}", {n: d.new.length})}</span>`);
+    const names = [t("мелочь < {v}", {v: chaosT(d.min)}), t("до цены колоды"), t("колода … 1 div"), "1–10 div", "10–100 div", "100+ div"];
+    const dist = ["junk", "low", "mid", "d1", "d10", "d100"].map((k, i) => ({p: d.dist[k] || 0, name: names[i], c: "b" + i}));
+    const rows = d.cards.map(c => Object.assign({}, c, {odds: true, fine: true, rare: false, skip: null, pending: false}));
+    const maxEv = Math.max(0, ...rows.map(r => r.junk ? 0 : r.ev || 0));
+    const list = rows.map(r => itemRow(r, maxEv, false));
+    el.innerHTML = head + `<article class="ver panel uber ocard">
+      <div class="kpis okpis">
+        <div class="kpi main"><span class="kl">${t("Профит за колоду")}</span><b class="${cls(d.profit)}">${money(d.profit, true)}</b><span class="ks wrap">${t("с мелочью: {v}", {v: moneyT(d.profit_all, true)})}</span></div>
+        <div class="kpi"><span class="kl">${t("Колода")}</span><b>${money(d.cost)}</b><span class="ks wrap">${t(d.deck.mine ? "своя" : d.deck.src === "manual" ? (STATIC ? "вручную" : "ваша цена") : "у Фауста")}</span></div>
+        <div class="kpi"><span class="kl">${t("Карта в среднем")}</span><b>${money(d.ev)}</b><span class="ks wrap">${t("с мелочью {v}", {v: moneyT(d.ev_all)})}</span></div>
+        <div class="kpi"><span class="kl">${t("Окупится")}</span><b>${pctS(d.p_back)}</b><span class="ks wrap">${t("карта дороже колоды")}</span></div>
+        ${payKpi(deckPay(d), d.profit, {one: "колода", few: "колоды", many: "колод"})}
+      </div>
+      <div class="flags">${flags.join("")}</div>
+      <section class="grp"><div class="ghead"><span class="gl">${t("Колода")}</span><span class="gm">${t("Фауст · poe.ninja")}</span><span class="gs">${money(d.cost)}</span></div>${itemRow(Object.assign({}, d.deck, {pending: false}), 0, true)}</section>
+      <section class="grp"><div class="ghead"><span class="gl">${t("Что выпадает")}</span></div>
+        <div class="dist" role="img" aria-label="${t("Распределение карт по цене")}">${dist.map(x => x.p > 0 ? `<i class="${x.c}" style="width:${(x.p * 100).toFixed(2)}%" title="${esc(x.name + ": " + pctS(x.p))}"></i>` : "").join("")}</div>
+        <div class="dleg">${dist.map(x => `<span><i class="${x.c}"></i>${esc(x.name)} <b>${pctS(x.p)}</b></span>`).join("")}</div></section>
+      <section class="grp wide"><div class="ghead"><span class="gl">${t("Откуда выручка")}</span><span class="gm">${t("карты от {v}", {v: chaosT(d.min)})}</span><span class="gs">${money(d.ev)}</span></div>
+        <div class="colh"><span></span><span>${t("шанс")}</span><span>${t("цена")}</span><span>${t("в среднем")}</span></div>
+        ${foldRows(list, 25, "deck|cards", "ещё {n}")}</section>
+    </article>`;
+  }
+
+  // ---------- вкладка «Гемы»: порча Vaal Orb ----------
+  const gKey = r => gsort === "roi" ? (r.roi ?? -Infinity) : (r.profit ?? -Infinity);
+  const gGroups = [
+    ["good", "В плюс", r => r.profit > 0 && !r.doubts.length, false],
+    ["doubt", "В плюс, но ненадёжно", r => r.profit > 0 && r.doubts.length > 0, false],
+    ["neg", "В минус", r => r.profit != null && r.profit <= 0, true],
+    ["none", "Не оценить", r => r.profit == null, true],
+  ];
+  const specT = s => s ? [s.gem_level && t("ур. {n}", {n: s.gem_level}), s.quality && t("кач. {n}%", {n: s.quality}), s.corrupted && t("порченый")].filter(Boolean).join(", ") : "";
+  // "профит больше 100% — рынок такое не оставил бы: ..." -> "профит больше 100%"; "мало лотов: уровень −1" stays
+  const doubtT = s => String(s).split(" — ")[0];
+  const gemWay = r => r.beasts ? t("1 ур. + звери + призмы → {l}/20", {l: r.level}) : r.exc ? t("{l}/0 + призмы", {l: r.level}) : `${r.level}/20`;
+  function renderGemBoard() {
+    const rows = gdata.rows.filter(r => !gfind || r.name.toLowerCase().includes(gfind.toLowerCase()));
+    const html = gGroups.map(([id, title, test, folded]) => {
+      const part = rows.filter(test).sort((a, b) => gKey(b) - gKey(a) || a.name.localeCompare(b.name));
+      if (!part.length) return "";
+      const open = gfind || !folded || gOpen.has(id) || part.some(r => r.id === gsel);
+      const head = `<li class="bgrp${folded && !gfind ? " fold" : ""}" role="presentation"${folded && !gfind ? ` data-gfold="${id}" title="${t(open ? "Свернуть" : "Показать")}"` : ""}><span>${t(title)} · ${part.length}${folded && !gfind ? (open ? " ▴" : " ▾") : ""}</span></li>`;
+      if (!open) return head;
+      return head + part.map(r => {
+        const sub = r.profit == null ? esc(t("нет цены: {x}", {x: r.missing.map(dt).join(", ")})) : id === "doubt" ? `<span class="warn">${esc(r.doubts.map(dt).join("; "))}</span>`
+          : `${t("вложить <b>{a}</b> → в среднем <b>{b}</b>", {a: moneyT(r.cost, false, true), b: moneyT(r.ev, false, true)})}${r.roi != null ? ` · <span class="${r.roi > 0 ? "pos" : "neg"}">${roiT(r.roi)}</span>` : ""}`;
+        return `<li class="brow crow${r.id === gsel ? " on" : ""}" data-id="${esc(r.id)}" tabindex="${r.id === gsel ? 0 : -1}" role="option" aria-selected="${r.id === gsel}">
+          <div class="bn"><span class="en">${esc(r.name)}</span><span class="ru">${gemWay(r)}${r.has_vaal ? " · " + t("есть ваал") : ""}${r.temple ? " · + " + t("храм") : ""}</span></div>
+          <div class="ol"><span class="ot">${sub}</span><span class="bv ${cls(r.profit)}">${r.profit == null ? `<span class="na">—</span>` : money(r.profit, true)}</span></div></li>`;
+      }).join("");
+    }).join("");
+    $("grows").innerHTML = html || `<li class="cmore">${t(gfind ? "Ничего не нашлось" : "Гемов нет")}</li>`;
+    document.querySelectorAll("[data-gsort]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gsort === gsort)));
+  }
+  // the static copy holds the full card of only some tries: the rest show their board numbers
+  function gemStub(row, el) {
+    el.className = "detail";
+    gShown = row.id;
+    el.innerHTML = `<div class="dhead"><div class="dtitle"><h2>${esc(row.name)}</h2><div class="dsub">${gemWay(row)} → Vaal Orb${row.has_vaal ? " · " + t("есть ваал-версия") : ""}</div></div></div>
+      <article class="ver panel uber ocard"><div class="kpis okpis">
+        <div class="kpi main"><span class="kl">${t("Профит за попытку")}</span><b class="${cls(row.profit)}">${money(row.profit, true)}</b><span class="ks wrap">${row.roi != null ? t("{r} к вложениям", {r: roiT(row.roi)}) : ""}</span></div>
+        <div class="kpi"><span class="kl">${t("Вложить")}</span><b>${money(row.cost)}</b></div>
+        <div class="kpi"><span class="kl">${t("Выручка в среднем")}</span><b>${money(row.ev)}</b></div>
+        <div class="kpi"><span class="kl">${t("Дороже вложенного")}</span><b>${row.p_win != null ? pctS(row.p_win) : "—"}</b></div>
+      </div>${row.doubts.length ? `<div class="flags">${row.doubts.map(x => `<span class="flag warn">${esc(dt(x))}</span>`).join("")}</div>` : ""}
+      <p class="oempty">${t("Подробностей в снимке нет.")}</p></article>`;
+  }
+  function renderGemDetail() {
+    const r = gdata.detail, el = $("gdetail");
+    if (!r) {
+      const row = STATIC && gdata.rows.find(x => x.id === gsel);
+      if (row) gemStub(row, el); else el.innerHTML = `<div class="loading">${t(gdata.busy ? "Считаю…" : "Нет данных")}</div>`;
+      return;
+    }
+    const fade = gShown !== r.id;
+    gShown = r.id;
+    el.className = "detail" + (fade ? " fade" : "");
+    const uniq = [...new Set([r.buy, ...r.outcomes, ...(r.temple_items || [])].filter(i => i && i.tradeable).map(i => i.key))];
+    const btn = uniq.length && !STATIC ? `<button class="btn sm" data-trade-all="${esc(JSON.stringify(uniq))}">${t("Проверить на трейде")} · ${uniq.length} · ${waitT(etaS(uniq.length))}</button>` : "";
+    const rt = r.route;
+    const g = r.gcp && r.gcp.qty ? ` → ${r.gcp.qty} × Gemcutter's Prism → ${r.level}/20` : "";
+    const way = rt ? t("1 ур. + {b} × Wild Brambleback → {l} ур.{g} → Vaal Orb", {b: rt.beasts, l: r.level, g})
+      : r.exc ? t("{l} ур. без качества{g} → Vaal Orb", {l: r.level, g}) : `${r.level}/20 → Vaal Orb`;
+    const wiki = `<a href="https://www.poewiki.net/wiki/Vaal_Orb" target="_blank" rel="noopener">${t("шансы на poewiki ↗")}</a>`;
+    const head = `<div class="dhead"><div class="dtitle"><h2>${esc(r.name)}</h2><div class="dsub">${esc(way)} · ${t(r.has_vaal ? "есть ваал-версия" : "ваал-версии нет")} · ${wiki}</div>${btn ? `<div class="dact">${btn}</div>` : ""}</div></div>`;
+    const flags = r.doubts.map(x => `<span class="flag warn">${esc(dt(doubtT(x)))}</span>`);
+    if (r.missing.length) flags.push(`<span class="flag warn">${t("нет цены: {x}", {x: esc(r.missing.map(dt).join(", "))})}</span>`);
+    if (!rt && r.buy20 != null && r.bought20 != null && r.buy20 < r.bought20) flags.push(`<span class="flag warn">${t("готовый {l}/20 дешевле: {a} против {b}", {l: r.level, a: moneyT(r.buy20), b: moneyT(r.bought20)})}</span>`);
+    if (r.plain != null) flags.push(`<span class="flag">${t("продать без порчи: {v}", {v: `<b class="${cls(r.plain)}">${moneyT(r.plain, true)}</b>`})}</span>`);
+    const capped = r.outcomes.filter(o => o.capped != null);
+    if (capped.length) flags.push(`<span class="flag">${t("ограничено ценой гема: {n}", {n: capped.length})}</span>`);
+    const tp = r.temple;
+    if (tp && tp.on) flags.push(`<span class="flag${tp.cost ? "" : " warn"}">${t("храм: {x} · {y}", {x: tp.taken ? t("выгоден для {n} {w}", {n: tp.taken, w: plural(tp.taken, "исхода", "исходов", "исходов")}) : t("не выгоден"), y: tp.cost ? t("{v} за порчу", {v: moneyT(tp.cost)}) : t("цена не задана")})}</span>`);
+    const buy = Object.assign({}, r.buy, {variant: specT(r.buy.spec) || null, qty: 1, total: r.buy.chaos, pending: false});
+    const orb = {name: "Vaal Orb", chaos: r.vaal_orb, src: "faustus", category: "Currency", qty: 1, total: r.vaal_orb, noact: true, pending: false};
+    const gemRow = o => Object.assign({}, o, {variant: specT(o.spec) || null, how: o.why || o.how, note: o.capped != null ? t("не дороже гема") : null,
+      noact: !o.spec, src: o.spec ? o.src : "lens", pending: false, rare: false, skip: null, category: "SkillGem"});
+    const outs = r.outcomes.map(o => gemRow(Object.assign({}, o, {name: dt(o.label) + (o.temple && o.temple.take ? " → " + t("храм") : ""),
+      ev: o.value == null ? null : o.p * o.value})));
+    const maxEv = Math.max(0, ...outs.map(o => o.ev || 0));
+    // under a row that kept its level: what the temple would give it (open on click; the choice is already in the numbers)
+    const templeRows = o => {
+      const tl = o.temple;
+      if (!tl || tl.na) return "";
+      const gid = "gem|" + r.id + "|" + o.kind;
+      const head = tl.take ? t("→ храм: <b>{a}</b> вместо {b}", {a: moneyT(tl.net), b: moneyT(o.chaos)}) : t("храм не выгоден: {a} против {b}", {a: moneyT(tl.net), b: moneyT(o.chaos)});
+      const rows = tl.outs.map(x => gemRow(Object.assign({}, x, {name: x.gone ? t("гем уничтожен") : dt(x.label), ev: x.p * x.chaos})));
+      const mx = Math.max(0, ...rows.map(x => x.ev || 0));
+      return `<details class="lensd" data-gid="${esc(gid)}"${expanded.has(gid) ? " open" : ""}><summary>${head}</summary>${rows.map(x => itemRow(x, mx, false)).join("")}</details>`;
+    };
+    el.innerHTML = head + `<article class="ver panel uber ocard">
+      <div class="kpis okpis">
+        <div class="kpi main"><span class="kl">${t("Профит за попытку")}</span><b class="${cls(r.profit)}">${money(r.profit, true)}</b><span class="ks wrap">${r.roi != null ? t("{r} к вложениям", {r: roiT(r.roi)}) : ""}</span></div>
+        <div class="kpi"><span class="kl">${t("Вложить")}</span><b>${money(r.cost)}</b><span class="ks wrap">${t("гем {v}", {v: moneyT(r.buy.chaos)})}${rt ? ` + ${t("{n} зверей {v}", {n: rt.beasts, v: moneyT(rt.beasts * rt.beast.chaos)})}` : ""}${r.gcp && r.gcp.qty ? ` + ${t("{n} призм {v}", {n: r.gcp.qty, v: moneyT(r.gcp.total)})}` : ""} + Vaal Orb ${moneyT(r.vaal_orb)}${tp && tp.taken && tp.cost ? ` · ${t("храм {v}", {v: moneyT(tp.cost)})}` : ""}</span></div>
+        <div class="kpi"><span class="kl">${t("Выручка в среднем")}</span><b>${money(r.ev)}</b>${tp && tp.taken ? `<span class="ks wrap">${t("с храмом")}</span>` : ""}</div>
+        <div class="kpi"><span class="kl">${t("Дороже вложенного")}</span><b>${r.p_win != null ? pctS(r.p_win) : "—"}</b></div>
+        ${payKpi(gemPay(r), r.profit, {one: "попытка", few: "попытки", many: "попыток"})}
+      </div>
+      ${flags.length ? `<div class="flags">${flags.join("")}</div>` : ""}
+      <section class="grp"><div class="ghead"><span class="gl">${t("Вложить")}</span><span class="gm">${rt ? t("докачать зверями до {l} ур.", {l: r.level}) : ""}</span><span class="gs">${money(r.cost)}</span></div>${itemRow(buy, 0, true)}${rt ? itemRow(Object.assign({}, rt.beast, {qty: rt.beasts, total: rt.beasts * rt.beast.chaos, tradeable: false, pending: false, category: "Beast"}), 0, true) : ""}${r.gcp && r.gcp.qty ? itemRow(Object.assign({}, r.gcp, {tradeable: false, pending: false, how: null}), 0, true) : ""}${itemRow(orb, 0, true)}</section>
+      <div class="colh"><span></span><span>${t("шанс")}</span><span>${t("цена")}</span><span>${t("в среднем")}</span></div>
+      <section class="grp"><div class="ghead"><span class="gl">${t("Исходы")}</span><span class="gm">${t("один Vaal Orb")}</span><span class="gs">${money(r.ev)}</span></div>${outs.map(o => itemRow(o, maxEv, false) + templeRows(o)).join("")}</section>
+    </article>`;
+  }
+  function renderGems() {
+    if (!gdata) { $("gdetail").innerHTML = `<div class="loading">${t("Загружаю…")}</div>`; return; }
+    $("tradeexc").textContent = `${t("Трейд: эксепшнл")} (${(gdata.exc_keys || []).length})`;
+    if (document.activeElement !== $("templecost")) $("templecost").value = gdata.temple_cost ?? 0;
+    if (!gdata.rows.length) { $("grows").innerHTML = ""; $("gdetail").innerHTML = `<div class="loading">${t(gdata.busy ? "Считаю…" : "Цен ещё нет")}</div>`; return; }
+    if (gdata.detail) gsel = gdata.detail.id;
+    renderGemBoard();
+    renderGemDetail();
+  }
+  async function loadGems(force) {
+    if (STATIC) {
+      try {
+        const g = await snapOf("gems");
+        if (!g) return;
+        const rows = g.rows || [], files = g.files || {};
+        if (!rows.some(r => r.id === gsel)) gsel = g.detail ? g.detail.id : rows.length ? rows[0].id : "";
+        let det = g.detail && g.detail.id === gsel ? g.detail : S.gdet[gsel] || null;
+        if (!det && files[gsel]) {
+          const want = gsel, pub = S.pub, d = await sget("data/" + files[want] + S.v);
+          if (pub !== S.pub) return;
+          det = S.gdet[want] = d;
+          if (want !== gsel) return;   // another try was picked meanwhile
+        }
+        gdata = Object.assign({}, g, {rows, detail: det});
+        if (tab === "gems") renderGems();
+      } catch (e) {}
+      return;
+    }
+    try {
+      const d = await (await fetch("/api/gems?id=" + encodeURIComponent(gsel) + "&rev=" + (gdata && !force ? gdata.rev : ""), {cache: "no-store"})).json();
+      d.rows = d.rows || (gdata && gdata.rows) || [];   // null: the board did not change
+      const changed = force || !gdata || d.rev !== gdata.rev || (d.detail && gdata.detail && d.detail.id !== gdata.detail.id);
+      gdata = d;
+      if (changed && tab === "gems") renderGems();
+    } catch (e) {}
+  }
+  async function loadCards(force) {
+    if (STATIC) {
+      try { if (!(await snapOf("cards"))) return; deriveCards(); if (tab === "cards") renderCards(); } catch (e) {}
+      return;
+    }
+    try {
+      const d = await (await fetch("/api/cards", {cache: "no-store"})).json();
+      const changed = force || !cdata || d.rev !== cdata.rev;
+      cdata = d;
+      if (changed && tab === "cards") renderCards();
+    } catch (e) {}
+  }
+  function setTab(t) {
+    tab = ["open", "cards", "gems"].includes(t) ? t : "boss";
+    store.set("bp-tab", tab);
+    try { history.replaceState(null, "", "#" + tab); } catch {}
+    document.body.dataset.tab = tab;
+    document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    render();
+    if (tab === "open") loadOpen(true);
+    if (tab === "cards") loadCards(true);
+    if (tab === "gems") loadGems(true);
+  }
+
+  function render() {
+    if (popOpen || editing) { renderWanted = true; return; }
+    if (!data) return;
+    $("league").textContent = data.league;
+    // the divine rate: Faustus' (poe.ninja), or one typed here (the owner's: till Faustus' next data; a visitor's: kept)
+    const dm = data.divine_manual, rateT = c => c.toLocaleString(LOC(), {maximumFractionDigits: 1}) + " c";
+    const ref = STATIC ? S.snap.data.divine : data.divine_auto;
+    $("divine").innerHTML = data.divine ? `<button class="divb${dm ? " man" : ""}" data-manual="Divine Orb" data-name="Divine Orb" data-cur="${dm ? dm.chaos : ""}" data-ninja="${ref ?? ""}" title="${t("Свой курс")}">1 div = <b>${rateT(data.divine)}</b>${dm ? `<span class="divm">${t(STATIC ? "свой курс" : "ваш курс")}</span>` : ""}</button>` : "";
+    $("tradeloot").textContent = `${t("Трейд: дроп")} (${(data.loot_keys || []).length})`;
+    for (const [id, f] of [["skipprice", "skip_price"], ["skipev", "skip_ev"]]) if (document.activeElement !== $(id)) $(id).value = data.settings[f];
+    document.querySelectorAll("[data-unit]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.unit === unit)));
+    document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+    updateFresh();
+    renderTradeBar();
+    if (tab === "open") { renderOpen(); return; }
+    if (tab === "cards") { renderCards(); return; }
+    if (tab === "gems") { renderGems(); return; }
+    if (!data.rows) { $("detail").innerHTML = `<div class="loading">${t(data.faustus.busy || data.stash.busy ? "Загружаю цены…" : "Цен ещё нет")}</div>`; return; }
+    if (!data.rows.some(r => r.id === sel)) sel = sorted(data.rows)[0].id;
+    renderBoard();
+    renderDetail();
+  }
+
+  // ---------- payback.py, ported exactly: the same seeds give the same random numbers (Python's Mersenne Twister),
+  // the same sums (Python's compensated sum()) and the same rounding (round() halves to even) ----------
+  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(s) {   // zlib.crc32(s.encode("utf-8"))
+    let c = 0xFFFFFFFF;
+    for (const b of new TextEncoder().encode(s)) c = CRC_T[(c ^ b) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function pyRandom(seed) {   // random.Random(seed).random, seed below 2**32
+    const N = 624, M = 397, mt = new Uint32Array(N);
+    mt[0] = 19650218;
+    for (let i = 1; i < N; i++) mt[i] = (Math.imul(1812433253, mt[i - 1] ^ (mt[i - 1] >>> 30)) + i) >>> 0;
+    let i = 1;
+    for (let k = N; k; k--) {   // init_by_array with the one-word key [seed]
+      mt[i] = ((mt[i] ^ Math.imul(mt[i - 1] ^ (mt[i - 1] >>> 30), 1664525)) + (seed >>> 0)) >>> 0;
+      if (++i >= N) { mt[0] = mt[N - 1]; i = 1; }
+    }
+    for (let k = N - 1; k; k--) {
+      mt[i] = ((mt[i] ^ Math.imul(mt[i - 1] ^ (mt[i - 1] >>> 30), 1566083941)) - i) >>> 0;
+      if (++i >= N) { mt[0] = mt[N - 1]; i = 1; }
+    }
+    mt[0] = 0x80000000;
+    let at = N;
+    const next = () => {
+      if (at >= N) {
+        for (let k = 0; k < N; k++) {
+          const y = (mt[k] & 0x80000000) | (mt[(k + 1) % N] & 0x7fffffff);
+          mt[k] = mt[(k + M) % N] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
+        }
+        at = 0;
+      }
+      let y = mt[at++];
+      y ^= y >>> 11; y ^= (y << 7) & 0x9d2c5680; y ^= (y << 15) & 0xefc60000; y ^= y >>> 18;
+      return y >>> 0;
+    };
+    return () => ((next() >>> 5) * 67108864 + (next() >>> 6)) / 9007199254740992;
+  }
+  function pysum(xs) {   // Python 3.12+ sum() of floats (Neumaier)
+    if (!xs.length) return 0;
+    let f = xs[0], c = 0;
+    for (let k = 1; k < xs.length; k++) {
+      const x = xs[k], t = f + x;
+      c += Math.abs(f) >= Math.abs(x) ? (f - t) + x : (x - t) + f;
+      f = t;
+    }
+    return c && isFinite(c) ? f + c : f;
+  }
+  function pyRound(x, nd) {   // round(x, nd): the exact binary value rounded, halves to even
+    const m = 10 ** nd, y = x * m;
+    if (Math.abs(y) < 1e9) { const f = y - Math.floor(y); if (Math.abs(f - 0.5) > 1e-6) return Math.round(y) / m; }
+    const t = x * 2 ** (nd + 1);
+    if (Number.isInteger(t) && Math.abs(t) % 2 === 1) { const lo = Math.floor(y); return (lo % 2 === 0 ? lo : lo + 1) / m; }
+    return Number(x.toFixed(nd));
+  }
+  function pySig3(v) {   // float("%.3g" % v)
+    if (!v || !isFinite(v)) return v;
+    const a = Math.abs(v), [mant, ex] = a.toExponential(3).split("e"), dig = mant.replace(".", "");
+    if (dig[3] === "5" && a.toExponential(60).split("e")[0].replace(".", "").replace(/0+$/, "") === dig) {
+      let n = +dig.slice(0, 3);
+      if (n % 2) n += 1;
+      return Math.sign(v) * Number(n + "e" + (+ex - 2));
+    }
+    return Number(v.toPrecision(3));
+  }
+  // the loot of one kill as [[chaos, probability]] (payback.loot_atoms)
+  function lootAtoms(groups, common) {
+    let dist = new Map([[0, 1]]);
+    const mix = options => {
+      const nw = new Map();
+      for (const [v, p] of dist) for (const [x, q] of options) if (q > 0) { const k = pyRound(v + x, 2); nw.set(k, (nw.get(k) || 0) + p * q); }
+      if (nw.size > 20000) {
+        const co = new Map();
+        for (const [v, p] of nw) { const k = pySig3(v); co.set(k, (co.get(k) || 0) + p); }
+        dist = co;
+      } else dist = nw;
+    };
+    const worth = i => i.chaos != null && !i.skip && !(common && i.rare) ? i.chaos : 0;
+    for (const g of groups) {
+      if (g.type === "each") { for (const i of g.items) if (worth(i) > 0) mix([[worth(i), i.p], [0, 1 - i.p]]); }
+      else { const o = g.items.map(i => [worth(i), i.p]); mix([...o, [0, 1 - pysum(o.map(x => x[1]))]]); }
+    }
+    return [...dist].sort((a, b) => a[0] - b[0]);
+  }
+  const payMemo = new Map();
+  // payback.payback: {bank, bank90, runs, runs90, lost, n} or null
+  function payback(atoms, cost, seed) {
+    const merged = new Map();
+    for (const [v, p] of atoms) if (p > 0) { const k = pyRound(v, 2); merged.set(k, (merged.get(k) || 0) + p); }
+    const total = pysum([...merged.values()]);
+    if (!cost || cost <= 0 || !total) return null;
+    if (pysum([...merged].map(([v, p]) => v * p)) / total <= cost) return null;
+    const values = [...merged.keys()].sort((a, b) => a - b);
+    const key = seed + "|" + cost + "|" + values.map(v => v + ":" + merged.get(v)).join(",");
+    if (payMemo.has(key)) return payMemo.get(key);
+    let out;
+    if (values[0] >= cost) out = {bank: cost, bank90: cost, runs: 1, runs90: 1, lost: 0, n: 0};
+    else {
+      const PATHS = 3000, MAX_RUNS = 2000, BUDGET = 300000, CH = 4096;
+      const rnd = pyRandom(crc32(seed)), nets = values.map(v => v - cost), cum = [];
+      let acc = 0;
+      for (const v of values) cum.push(acc += merged.get(v));
+      const tot = cum[cum.length - 1], hi = nets.length - 1, buf = new Float64Array(CH);
+      const banks = [], runs = [];
+      let i = 0, size = 0, used = 0, lost = 0;
+      while (banks.length < PATHS) {
+        let s = 0, low = 0, n = 0, done = false;
+        for (;;) {
+          if (i === size) {
+            if (used >= BUDGET) break;
+            for (let q = 0; q < CH; q++) {   // random.choices(nets, cum_weights=cum): bisect_right
+              const x = rnd() * tot;
+              let lo = 0, h = hi;
+              while (lo < h) { const mid = (lo + h) >> 1; if (x < cum[mid]) h = mid; else lo = mid + 1; }
+              buf[q] = nets[lo];
+            }
+            i = 0; size = CH; used += CH;
+          }
+          if (s < low) low = s;
+          s += buf[i++];
+          n++;
+          if (s >= -1e-9) { done = true; break; }
+          if (n >= MAX_RUNS) break;
+        }
+        if (n) { banks.push(cost - low); runs.push(n); if (!done) lost++; }
+        if (i === size && used >= BUDGET) break;
+      }
+      banks.sort((a, b) => a - b);
+      runs.sort((a, b) => a - b);
+      const k = banks.length, at = Math.min(k - 1, Math.floor(k * 0.9));
+      out = {bank: pyRound(pysum(banks) / k, 2), bank90: pyRound(banks[at], 2), runs: pyRound(pysum(runs) / k, 2), runs90: runs[at], lost: pyRound(lost / k, 4), n: k};
+    }
+    if (payMemo.size > 600) payMemo.clear();
+    payMemo.set(key, out);
+    return out;
+  }
+  // a boss version's payback: the server's, or (the static copy with the visitor's prices) computed when first shown
+  const verPay = (r, v, k, common) => {
+    const f = common ? "payback_common" : "payback";
+    if (v[f] === undefined) v[f] = v.cost ? payback(lootAtoms(v.groups, common), v.cost, `${r.id}|${k}|${common ? 1 : 0}`) : null;
+    return v[f];
+  };
+  const gemPay = r => {
+    if (r.pay === undefined) r.pay = r.ev != null && r.atoms ? payback(r.atoms, r.cost, "gem|" + r.id) : null;
+    return r.pay;
+  };
+  // the opener: outcomes that sell, [[sale value, combinations]] (opener._summary's hist) - from the rows of the outcomes
+  function openHist(m) {
+    const h = new Map();
+    for (const c of m.comps) h.set(c.price, (h.get(c.price) || 0) + Math.round(c.p * m.combos));
+    return [...h].sort((a, b) => a[0] - b[0]);
+  }
+  // the same when a pair sells at its better mod's price (opener.evaluate_combo's hist_lo): the combinations again
+  function openLowHist(m) {
+    const T = m.threshold, k = m.k, single = {}, paired = new Set();
+    for (const x of m.mods) single[x.id] = x.price;
+    for (const c of m.comps) if (c.kind === "p") c.ids.forEach(a => paired.add(a));
+    const active = m.mods.map(x => x.id).filter(a => single[a] >= T || paired.has(a)).sort();
+    const n0 = m.M - active.length, h = new Map();
+    const comb = (n, r) => { let x = 1; for (let i = 0; i < r; i++) x = x * (n - i) / (i + 1); return Math.round(x); };
+    let evlo = 0;
+    for (let j = 1; j <= k; j++) {
+      const w = n0 >= k - j ? comb(n0, k - j) : 0;
+      if (!w) continue;
+      const walk = (from, left, lo) => {
+        if (!left) { evlo += w * lo; if (lo > 0) h.set(lo, (h.get(lo) || 0) + w); return; }
+        for (let i = from; i <= active.length - left; i++) { const s = single[active[i]]; walk(i + 1, left - 1, s >= T && s > lo ? s : lo); }
+      };
+      walk(0, j, 0);
+    }
+    const out = [...h].sort((a, b) => a[0] - b[0]);
+    out.ev_low = m.combos ? evlo / m.combos : 0;
+    return out;
+  }
+  function openPay(m, lo) {
+    const f = lo ? "pay_low" : "pay";
+    if (m[f] === undefined) {
+      const total = m.combos, h = lo ? (m.kind === "combo" ? openLowHist(m) : null) : openHist(m);
+      if (!h || !total || m.unid == null) m[f] = null;
+      else {
+        const a = h.map(([v, w]) => [v, w / total]);
+        m[f] = payback([...a, [0, 1 - pysum(a.map(x => x[1]))]], m.unid, `open|${total}|${lo ? "lo" : "hi"}`);
+      }
+    }
+    return m[f];
+  }
+  const deckPay = d => {
+    if (d.pay === undefined) d.pay = payback([...d.cards.map(x => [!x.junk && x.chaos != null ? x.chaos : 0, x.p]), [0, d.rest_p]], d.cost, "deck");
+    return d.pay;
+  };
+
+  // ---------- the static copy: the snapshot and the visitor's own prices -> the numbers shown ----------
+  const S = {pub: null, v: "", meta: null, snap: {}, gdet: {}, timer: null, last: 0};
+  const sget = async (rel, fresh) => { const r = await fetch(rel, {cache: fresh ? "no-store" : "default"}); if (!r.ok) throw new Error(rel + ": " + r.status); return r.json(); };
+  async function snapOf(name) {   // data/<name>.json of the current snapshot, fetched once
+    if (!S.snap[name]) {
+      if (!S.pub) return null;
+      const pub = S.pub, d = await sget(`data/${name}.json${S.v}`);
+      if (pub !== S.pub) return null;
+      S.snap[name] = d;
+    }
+    return S.snap[name];
+  }
+  // prices, thresholds or the rate of the visitor's own: the numbers are recomputed, else shown as published
+  const priceAdj = () => Object.keys(my.prices).length > 0 || my.skip_price != null || my.skip_ev != null || my.divine != null;
+  // one item: the visitor's price over the snapshot's (the owner's typed prices carry no "своя" mark); true if it changed
+  function mineItem(i) {
+    if (!i) return false;
+    i.manual = null;
+    const c = myPrice(i.key);
+    if (c == null) return false;
+    i.snap_chaos = i.chaos; i.chaos = c; i.manual = c; i.mine = true; i.thin = false; i.pending = false;
+    return c !== i.snap_chaos;
+  }
+  function recalcBosses(d, full) {   // lootledger.priced_item / group_value / version_value
+    const sp = +d.settings.skip_price || 0, se = +d.settings.skip_ev || 0, RARE = d.rare_p ?? 0.05;
+    for (const r of d.rows || []) for (const k of ["normal", "uber"]) {
+      const v = r[k];
+      if (!v) continue;
+      const items = v.groups.flatMap(g => g.items);
+      let ch = false;
+      for (const i of [...v.entry, ...items]) if (mineItem(i)) ch = true;
+      if (!full) continue;
+      for (const e of v.entry) e.total = e.chaos != null ? (e.qty ?? 1) * e.chaos : null;
+      const cost = v.entry.every(e => e.total != null) ? pysum(v.entry.map(e => e.total)) : null;
+      if (cost !== v.cost) ch = true;
+      v.cost = cost;
+      for (const g of v.groups) {
+        for (const i of g.items) {
+          i.ev = i.chaos != null ? i.p * i.chaos : null;
+          const sk = i.ev == null ? null : i.chaos < sp ? "price" : i.ev < se ? "ev" : null;
+          if (sk !== (i.skip || null)) ch = true;
+          i.skip = sk;
+          i.rare = i.p < RARE;
+        }
+        const counted = g.items.filter(i => i.ev != null && !i.skip);
+        g.ev = pysum(counted.map(i => i.ev));
+        g.ev_common = pysum(counted.filter(i => !i.rare).map(i => i.ev));
+        g.skipped = pysum(g.items.filter(i => i.skip).map(i => i.ev));
+      }
+      v.ev = pysum(v.groups.map(g => g.ev));
+      v.ev_common = pysum(v.groups.map(g => g.ev_common));
+      v.profit = cost != null ? v.ev - cost : null;
+      v.profit_common = cost != null ? v.ev_common - cost : null;
+      v.skipped = pysum(v.groups.map(g => g.skipped));
+      v.skipped_n = items.filter(i => i.skip).length;
+      v.unpriced = items.filter(i => i.ev == null).map(i => i.name);
+      v.thin_share = v.ev ? pysum(items.filter(i => i.ev != null && i.thin && !i.skip).map(i => i.ev)) / v.ev : 0;
+      v.pending = items.filter(i => i.pending).map(i => i.key);
+      if (ch) v.payback = v.payback_common = undefined;   // verPay computes them when shown
+    }
+  }
+  function recalcCards(c, full, force) {   // cards.Cards.compute for the rows with the visitor's prices (force: all rows)
+    for (const r of c.rows || []) {
+      mineItem(r.card);
+      r.options.forEach(mineItem);
+      if (!force && (!full || !(r.card.mine || r.options.some(o => o.mine)))) continue;
+      r.card.total = r.stack * r.card.chaos;
+      r.cost = r.card.total;
+      for (const o of r.options) { o.total = o.chaos != null ? o.qty * o.chaos : null; if (o.mine) delete o.premium; }
+      const tot = r.options.map(o => o.total);
+      r.value = tot.length && tot.every(x => x != null) ? pysum(tot) / tot.length : null;
+      r.profit = r.value != null ? r.value - r.cost : null;
+      r.roi = r.profit != null && r.cost ? r.profit / r.cost : null;
+      r.status = r.value == null ? "unpriced" : r.options.some(o => o.pending) ? "pending" : "ok";
+      r.thin = r.options.filter(o => o.thin).map(o => o.name);
+      r.scarce = r.volume != null && !r.card.mine && r.card.src !== "manual" && r.volume < r.cost;
+      r.doubts = [...(r.scarce ? ["мало оборота у Фауста"] : []), ...(r.thin.length ? ["мало лотов награды"] : []),
+                  ...r.options.filter(o => o.premium >= 1.5).map(o => `порченые в ${timesT(o.premium)} дороже обычных`)];
+      r.why = r.value == null ? (r.options.find(o => o.chaos == null) || {}).how || null : null;
+    }
+    const d = c.deck;
+    if (!d || !d.ready) return;
+    d.rest_p = (d.junk_p || 0) + (d.unpriced_p || 0);   // cards worth nothing: junk and unpriced, not in the list
+    let ch = mineItem(d.deck);
+    for (const x of d.cards) if (mineItem(x)) ch = true;
+    if (!force && (!full || !ch && !d.deck.mine && !d.cards.some(x => x.mine))) return;
+    // decks.Decks.compute over the listed cards; the junk ones keep their snapshot share
+    const junkEv = d.ev_all - d.ev, cost = d.cost = d.deck.total = d.deck.chaos;
+    for (const x of d.cards) { x.ev = x.chaos != null ? x.p * x.chaos : null; x.junk = !(x.chaos != null && x.chaos >= d.min); }
+    const on = d.cards.filter(x => !x.junk), off = d.cards.filter(x => x.junk);
+    d.ev = pysum(on.map(x => x.ev));
+    d.ev_all = pysum(d.cards.filter(x => x.ev != null).map(x => x.ev)) + junkEv;
+    d.profit = d.ev - cost;
+    d.profit_all = d.ev_all - cost;
+    d.p_back = pysum(on.filter(x => x.chaos >= cost).map(x => x.p));
+    d.junk_n += off.length;
+    d.junk_p += pysum(off.map(x => x.p));
+    d.rest_p += pysum(off.map(x => x.p));
+    const div = data && data.divine || 0, B = d.buckets || [1, 10, 100];
+    const edges = [["junk", 0, d.min], ["low", d.min, cost], ["mid", cost, div],
+                   ...B.slice(0, -1).map((lo, n) => ["d" + lo, lo * div, B[n + 1] * div]), ["d" + B[B.length - 1], B[B.length - 1] * div, null]];
+    const dist = {junk: d.dist.junk || 0};   // the junk and the unpriced, none of them listed
+    for (const x of d.cards) {
+      const v = x.chaos ?? 0;
+      for (const [k, lo, hi] of edges) if (v >= lo && (hi == null || v < hi)) { dist[k] = (dist[k] || 0) + x.p; break; }
+    }
+    d.dist = dist;
+    d.pay = undefined;   // deckPay
+  }
+  function recalcOpen(o) {   // opener: the visitor's price of the unidentified item
+    for (const m of o.models) {
+      const c = myPrice(m.unid_key);
+      if (c == null) continue;
+      m.unid_snap = m.unid; m.unid = c; m.unid_src = "mine";
+      m.profit = m.ev - c;
+      m.profit_low = m.ev_low - c;
+      m.p_back = m.combos ? openHist(m).filter(([v]) => v >= c).reduce((a, [, w]) => a + w, 0) / m.combos : null;
+      m.pay = m.pay_low = undefined;   // openPay
+    }
+  }
+  function deriveData() {
+    const src = S.snap.data;
+    if (!src) return;
+    const d = structuredClone(src);
+    d.trade = {busy: false, queue: [], background: false};
+    d.faustus = Object.assign({busy: false}, d.faustus);
+    d.stash = Object.assign({busy: false}, d.stash);
+    d.settings = Object.assign({skip_price: 0, skip_ev: 0}, d.settings, {times: my.times});
+    if (my.skip_price != null) d.settings.skip_price = my.skip_price;
+    if (my.skip_ev != null) d.settings.skip_ev = my.skip_ev;
+    d.divine_manual = my.divine != null ? {chaos: my.divine} : null;
+    if (my.divine != null) d.divine = my.divine;
+    recalcBosses(d, priceAdj());
+    data = d;
+  }
+  function deriveOpen() { if (S.snap.open) { odata = structuredClone(S.snap.open); recalcOpen(odata); } }
+  function deriveCards() { if (S.snap.cards) { cdata = structuredClone(S.snap.cards); recalcCards(cdata, priceAdj()); } }
+  function rederive() {
+    deriveData(); deriveOpen(); deriveCards();
+    render();
+  }
+  async function loadStatic(force) {
+    clearTimeout(S.timer);
+    S.last = Date.now();
+    try {
+      const meta = await sget("data/meta.json?t=" + Date.now(), true);
+      if (force || !data || meta.published !== S.pub) {
+        const v = "?v=" + encodeURIComponent(meta.published), d = await sget("data/data.json" + v);
+        Object.assign(S, {pub: meta.published, meta, v, snap: {data: d}, gdet: {}});
+        deriveData();
+        render();
+        if (tab === "open") loadOpen(true);
+        if (tab === "cards") loadCards(true);
+        if (tab === "gems") loadGems(true);
+      }
+    } catch (e) {
+      if (!data) $("fresh").innerHTML = `<span class="err">${t("нет данных")}</span>`;
+    }
+    S.timer = setTimeout(loadStatic, 300000);   // a new snapshot: every 5 minutes, and when the window is back in focus
+  }
+  window.addEventListener("focus", () => { if (STATIC && Date.now() - S.last > 30000) loadStatic(); });
+
+  // ---------- data ----------
+  let pollTimer = null, lastRender = 0;
+  async function load() {
+    if (STATIC) return loadStatic();
+    clearTimeout(pollTimer);
+    try {
+      const r = await fetch("/api/data", {cache: "no-store"});
+      const d = await r.json();
+      const changed = !data || d.rev !== data.rev || Date.now() - lastRender > 60000;  // re-render at least once a minute: ages
+      data = d;
+      if (changed) { render(); lastRender = Date.now(); } else { updateFresh(); renderTradeBar(); }
+      if (tab === "open") loadOpen(changed);
+      if (tab === "cards") loadCards(changed);
+      if (tab === "gems") loadGems(changed);
+    } catch (e) {
+      $("fresh").innerHTML = `<span class="err">${t("нет связи с сервером")}</span>`;
+    }
+    const busy = data && (data.faustus.busy || data.stash.busy || data.trade.busy || data.trade.queue.length || (data.trade.scans || []).length || (data.trade.pool || {}).busy || (data.publish || {}).busy);
+    pollTimer = setTimeout(load, busy ? 3000 : 30000);
+  }
+  const post = (url, body) => fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})}).catch(() => {});
+  async function trade(keys) { await post("/api/trade", {keys}); load(); }
+
+  // ---------- selection ----------
+  function select(id, focus) {
+    sel = id; store.set("bp-sel", id);
+    render();
+    if (focus) { const el = document.querySelector(`.brow[data-id="${CSS.escape(id)}"]`); if (el) el.focus(); }
+    if (window.innerWidth <= 1100) $("detail").scrollIntoView({behavior: "smooth", block: "start"});
+  }
+  $("rows").addEventListener("click", e => { const row = e.target.closest(".brow"); if (row) select(row.dataset.id, false); });
+  $("rows").addEventListener("keydown", e => {
+    const row = e.target.closest(".brow");
+    if (!row) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      let next = row;   // section headers sit between the rows
+      do next = e.key === "ArrowDown" ? next.nextElementSibling : next.previousElementSibling; while (next && !next.classList.contains("brow"));
+      if (next) select(next.dataset.id, true);
+    } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(row.dataset.id, true); }
+  });
+
+  // ---------- controls ----------
+  document.querySelectorAll("[data-unit]").forEach(b => b.onclick = () => { unit = b.dataset.unit; store.set("bp-unit", unit); render(); });
+  document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { mode = b.dataset.mode; store.set("bp-mode", mode); render(); });
+  document.querySelectorAll(".bsort button[data-sort]").forEach(b => b.onclick = () => { sortKey = b.dataset.sort; store.set("bp-sort", sortKey); render(); });
+  document.querySelectorAll("[data-csort]").forEach(b => b.onclick = () => { csort = b.dataset.csort; store.set("bp-csort", csort); renderCards(); });
+  $("cfind").addEventListener("input", e => { cfind = e.target.value.trim(); if (cdata) renderCardBoard(); });
+  $("cardmin").addEventListener("change", async e => {
+    const v = parseFloat(String(e.target.value).replace(",", "."));
+    if (!(v >= 0)) { e.target.value = cdata ? cdata.min : 2; return; }
+    await post("/api/settings", {card_min: v});
+    load();
+  });
+  $("templecost").addEventListener("change", async e => {
+    const v = parseFloat(String(e.target.value).replace(",", "."));
+    if (!(v >= 0)) { e.target.value = gdata ? gdata.temple_cost : 0; return; }
+    await post("/api/settings", {lens_cost: v});
+    load();
+    setTimeout(() => loadGems(true), 1500);   // the gem tab is recomputed in its own thread
+  });
+  $("tradecards").onclick = () => {
+    const keys = cdata && cdata.reward_keys || [];
+    if (!keys.length) return;
+    if (!confirm(t("Проверить на трейде {n} наград? {w}", {n: keys.length, w: waitT(etaS(keys.length))}))) return;
+    trade(keys);
+  };
+  function selectCard(id, focus) {
+    csel = id; store.set("bp-csel", id);
+    renderCards();
+    if (focus) { const el = document.querySelector(`#crows .brow[data-id="${CSS.escape(id)}"]`); if (el) el.focus(); }
+    if (window.innerWidth <= 1100) $("cdetail").scrollIntoView({behavior: "smooth", block: "start"});
+  }
+  $("crows").addEventListener("click", e => {
+    const g = e.target.closest("[data-cfold]");
+    if (g) {
+      const id = g.dataset.cfold;
+      cOpen.has(id) ? cOpen.delete(id) : cOpen.add(id);
+      store.set("bp-cfold", [...cOpen].join("|"));
+      renderCardBoard();
+      return;
+    }
+    const row = e.target.closest(".brow");
+    if (row) selectCard(row.dataset.id, false);
+  });
+  $("crows").addEventListener("keydown", e => {
+    const row = e.target.closest(".brow");
+    if (!row) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      let next = row;   // group headers sit between the rows
+      do next = e.key === "ArrowDown" ? next.nextElementSibling : next.previousElementSibling; while (next && !next.classList.contains("brow"));
+      if (next) selectCard(next.dataset.id, true);
+    } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectCard(row.dataset.id, true); }
+  });
+  document.querySelectorAll("[data-gsort]").forEach(b => b.onclick = () => { gsort = b.dataset.gsort; store.set("bp-gsort", gsort); renderGems(); });
+  $("gfind").addEventListener("input", e => { gfind = e.target.value.trim(); if (gdata) renderGemBoard(); });
+  $("tradeexc").onclick = () => {
+    const keys = gdata && gdata.exc_keys || [];
+    if (!keys.length) return;
+    if (!confirm(t("Проверить на трейде {n} эксепшнл-гемов? {w}", {n: keys.length, w: waitT(etaS(keys.length))}))) return;
+    trade(keys);
+  };
+  $("gdetail").addEventListener("toggle", e => {
+    const d = e.target.closest && e.target.closest("details[data-gid]");
+    if (d) d.open ? expanded.add(d.dataset.gid) : expanded.delete(d.dataset.gid);
+  }, true);
+  function selectGem(id, focus) {
+    gsel = id; store.set("bp-gsel", id);
+    loadGems(true).then(() => {
+      if (focus) { const el = document.querySelector(`#grows .brow[data-id="${CSS.escape(id)}"]`); if (el) el.focus(); }
+    });
+    if (window.innerWidth <= 1100) $("gdetail").scrollIntoView({behavior: "smooth", block: "start"});
+  }
+  $("grows").addEventListener("click", e => {
+    const g = e.target.closest("[data-gfold]");
+    if (g) {
+      const id = g.dataset.gfold;
+      gOpen.has(id) ? gOpen.delete(id) : gOpen.add(id);
+      store.set("bp-gfold", [...gOpen].join("|"));
+      renderGemBoard();
+      return;
+    }
+    const row = e.target.closest(".brow");
+    if (row) selectGem(row.dataset.id, false);
+  });
+  $("grows").addEventListener("keydown", e => {
+    const row = e.target.closest(".brow");
+    if (!row) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      let next = row;
+      do next = e.key === "ArrowDown" ? next.nextElementSibling : next.previousElementSibling; while (next && !next.classList.contains("brow"));
+      if (next) selectGem(next.dataset.id, true);
+    } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectGem(row.dataset.id, true); }
+  });
+  $("gdetail").addEventListener("click", e => {
+    const one = e.target.closest("[data-trade]");
+    if (one) { trade([one.dataset.trade]); return; }
+    const many = e.target.closest("[data-trade-all]");
+    if (many) { trade(JSON.parse(many.dataset.tradeAll)); return; }
+    const mb = e.target.closest("[data-manual]");
+    if (mb) openPop(mb);
+  });
+  $("cdetail").addEventListener("toggle", e => {
+    const d = e.target.closest && e.target.closest("details[data-gid]");
+    if (d) d.open ? expanded.add(d.dataset.gid) : expanded.delete(d.dataset.gid);
+  }, true);
+  $("cdetail").addEventListener("click", e => {
+    const one = e.target.closest("[data-trade]");
+    if (one) { trade([one.dataset.trade]); return; }
+    const many = e.target.closest("[data-trade-all]");
+    if (many) { trade(JSON.parse(many.dataset.tradeAll)); return; }
+    const mb = e.target.closest("[data-manual]");
+    if (mb) openPop(mb);
+  });
+  $("faustus").onclick = async () => { await post("/api/faustus"); setTimeout(load, 600); };
+  $("tradeloot").onclick = () => {
+    const keys = data && data.loot_keys || [];
+    if (!keys.length) return;
+    if (!confirm(t("Проверить на трейде {n} вещей из дропа? {w}", {n: keys.length, w: waitT(etaS(keys.length))}))) return;
+    trade(keys);
+  };
+  $("ppon").addEventListener("change", async e => { await post("/api/pool", {enabled: e.target.checked}); load(); });
+  $("ppkeysave").onclick = async () => {
+    const key = $("ppkeyin").value.trim();
+    if (!key) return;
+    const r = await fetch("/api/pool", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key})}).catch(() => null);
+    if (r && !r.ok) { const d = await r.json().catch(() => ({})); alert(dt(d.error) || t("ключ не сохранился")); return; }
+    $("ppkeyin").value = "";
+    load();
+  };
+  $("tbar").addEventListener("click", async e => {
+    if (e.target.closest("#poolchip")) { poolOpen = !poolOpen; store.set("bp-pool", poolOpen ? "1" : "0"); renderTradeBar(); return; }
+    if (e.target.id === "tcancel") { await post("/api/trade/cancel"); load(); }
+    if (e.target.id === "probebtn") {
+      const p = data.probes || {total: 0, done: 0}, redo = !!e.target.dataset.redo, n = redo ? p.total : p.total - p.done;
+      if (!pooled()) { alert(t("Сота выключена.")); return; }
+      if (redo && !confirm(t("Перепроверить {n} уников? {w}", {n: p.total, w: waitT(etaS(n))}))) return;
+      await post("/api/probes", {redo});
+      load();
+    }
+    if (e.target.id === "scancel") { await post("/api/open/cancel"); load(); }
+    if (e.target.id === "pubnow") { await post("/api/publish", {now: true}); load(); }
+    if (e.target.id === "pubrepo") setRepo();
+  });
+  document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  // ---------- the language switch: everything re-rendered in place, the tab and the selection kept ----------
+  function setLang(l) {
+    lang = l === "en" ? "en" : "ru";
+    store.set("ll-lang", lang);
+    document.documentElement.lang = lang;
+    applyStatic();
+    document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+    if (popOpen) closePop();
+    render();
+  }
+  document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => setLang(b.dataset.lang));
+  for (const [id, f] of [["skipprice", "skip_price"], ["skipev", "skip_ev"]]) $(id).addEventListener("change", async e => {
+    const v = parseFloat(String(e.target.value).replace(",", "."));
+    if (!(v >= 0)) { e.target.value = data ? data.settings[f] : ""; return; }
+    if (STATIC) { my[f] = v === S.snap.data.settings[f] ? null : v; saveMy(); rederive(); return; }
+    await post("/api/settings", {[f]: v});
+    load();
+  });
+  $("mindiv").addEventListener("change", async e => {
+    const v = parseFloat(String(e.target.value).replace(",", "."));
+    if (!(v >= 0)) { e.target.value = odata ? odata.min_div : 1; return; }
+    await post("/api/settings", {min_div: v});
+    load();
+  });
+  function selectOpen(id, focus) {
+    osel = id; store.set("bp-osel", id);
+    renderOpen();
+    if (focus) { const el = document.querySelector(`#orows .brow[data-id="${CSS.escape(id)}"]`); if (el) el.focus(); }
+    if (window.innerWidth <= 1100) $("odetail").scrollIntoView({behavior: "smooth", block: "start"});
+  }
+  $("orows").addEventListener("click", e => { const row = e.target.closest(".brow"); if (row) selectOpen(row.dataset.id, false); });
+  $("orows").addEventListener("keydown", e => {
+    const row = e.target.closest(".brow");
+    if (!row) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = e.key === "ArrowDown" ? row.nextElementSibling : row.previousElementSibling;
+      if (next) selectOpen(next.dataset.id, true);
+    } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectOpen(row.dataset.id, true); }
+  });
+  $("odetail").addEventListener("toggle", e => {
+    const d = e.target.closest && e.target.closest("details[data-gid]");
+    if (d) d.open ? expanded.add(d.dataset.gid) : expanded.delete(d.dataset.gid);
+  }, true);
+  $("odetail").addEventListener("click", async e => {
+    const scan = e.target.closest("[data-scan]");
+    if (scan) {
+      if (!confirm(t("Собрать цены с трейда? ≈{n} мин", {n: scan.dataset.min}))) return;
+      await post("/api/open/scan", {ds: scan.dataset.scan});
+      load();
+      return;
+    }
+    if (e.target.closest("[data-scancel]")) { await post("/api/open/cancel"); load(); return; }
+    const one = e.target.closest("[data-trade]");
+    if (one) { trade([one.dataset.trade]); return; }
+    const mb = e.target.closest("[data-manual]");
+    if (mb) openPop(mb);
+  });
+  $("tbar").addEventListener("change", async e => {
+    if (e.target.id === "autounid") { await post("/api/settings", {auto_unid: e.target.checked}); load(); }
+    if (e.target.id === "autotrade") { await post("/api/settings", {auto_trade: e.target.checked}); load(); }
+    if (e.target.id === "pubon") {
+      if (e.target.checked && !(data.publish || {}).repo && !(await setRepo())) { e.target.checked = false; return; }
+      await post("/api/publish", {enabled: e.target.checked});
+      load();
+    }
+  });
+  $("detail").addEventListener("toggle", e => {
+    const d = e.target.closest && e.target.closest("details[data-gid]");
+    if (d) d.open ? expanded.add(d.dataset.gid) : expanded.delete(d.dataset.gid);
+  }, true);
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-hr]");
+    if (b) { hrange = b.dataset.hr; store.set("bp-hrange", hrange); render(); }
+  });
+  $("detail").addEventListener("focusin", e => { if (e.target.matches(".tin")) editing = true; });
+  $("detail").addEventListener("focusout", e => {
+    if (!e.target.matches(".tin")) return;
+    editing = false;
+    if (renderWanted) { renderWanted = false; setTimeout(render, 0); }
+  });
+  $("detail").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".tin")) e.target.blur(); });
+  $("detail").addEventListener("change", async e => {
+    if (!e.target.matches(".tin")) return;
+    const s = parseTime(e.target.value);
+    if (s === undefined) { e.target.value = ""; e.target.placeholder = t("например 2:30"); return; }
+    if (STATIC) { if (s == null) delete my.times[e.target.dataset.time]; else my.times[e.target.dataset.time] = s; saveMy(); rederive(); return; }
+    await post("/api/settings", {times: {[e.target.dataset.time]: s}});
+    load();
+  });
+  $("detail").addEventListener("click", e => {
+    const one = e.target.closest("[data-trade]");
+    if (one) { trade([one.dataset.trade]); return; }
+    const many = e.target.closest("[data-trade-all]");
+    if (many) { trade(JSON.parse(many.dataset.tradeAll)); return; }
+    const all = e.target.closest("[data-refresh]");
+    if (all) { post("/api/faustus", {entries: false}).then(() => trade(JSON.parse(all.dataset.refresh))); return; }
+    const mb = e.target.closest("[data-manual]");
+    if (mb) openPop(mb);
+  });
+
+  // ---------- own price popover ----------
+  let popKey = null;
+  function parsePrice(s) {
+    const m = String(s).trim().toLowerCase().replace(",", ".").match(/^([\d.]+)\s*(d|div|divine|c|chaos|д|с|х)?$/);
+    if (!m) return null;
+    const v = parseFloat(m[1]);
+    if (!(v > 0)) return null;
+    return m[2] && /^[dд]/.test(m[2]) ? v * (data.divine || 0) : v;
+  }
+  function openPop(btn) {
+    popKey = btn.dataset.manual;
+    const cur = btn.dataset.cur, ninja = btn.dataset.ninja, rate = popKey === "Divine Orb";
+    $("popT").innerHTML = rate   // the divine rate: in chaos only
+      ? `${t("Свой курс divine")}${ninja ? `<small>${STATIC ? t("в снимке") : t("у Фауста")}: ${esc((+ninja).toLocaleString(LOC(), {maximumFractionDigits: 1}))} c</small>` : ""}`
+      : `${t("Своя цена: {name}", {name: esc(btn.dataset.name)})}${ninja ? `<small>${STATIC ? t("в снимке") : "poe.ninja"}: ${esc(moneyT(+ninja))}</small>` : ""}`;
+    $("popI").placeholder = t(rate ? "например 225" : "например 56 или 0.5d");
+    $("popI").value = cur ? String(Math.round(+cur * 10) / 10) : "";
+    $("popClear").hidden = !cur;
+    $("popE").hidden = true;
+    const pop = $("pop"), b = btn.getBoundingClientRect();
+    pop.hidden = false;
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, b.right - w)) + "px";
+    pop.style.top = (b.bottom + 6 + h > window.innerHeight ? Math.max(8, b.top - h - 6) : b.bottom + 6) + "px";
+    popOpen = true;
+    $("popI").focus();
+  }
+  function closePop() {
+    $("pop").hidden = true; popOpen = false; popKey = null;
+    if (renderWanted) { renderWanted = false; render(); }
+  }
+  async function setManual(chaos) {
+    const key = popKey;
+    closePop();
+    if (STATIC) {   // the visitor's own price: kept in this browser, the same item on every tab
+      if (key === "Divine Orb") my.divine = chaos;
+      else if (chaos == null) delete my.prices[key];
+      else my.prices[key] = chaos;
+      saveMy();
+      rederive();
+      return;
+    }
+    await post("/api/manual", {key, chaos});
+    load();
+  }
+  $("popF").onsubmit = e => {
+    e.preventDefault();
+    const c = parsePrice($("popI").value);
+    if (c == null) { $("popE").hidden = false; return; }
+    setManual(c);
+  };
+  $("popClear").onclick = () => setManual(null);
+  $("divine").addEventListener("click", e => { const b = e.target.closest("[data-manual]"); if (b) openPop(b); });   // the divine rate
+  $("popX").onclick = closePop;
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && popOpen) closePop(); });
+  document.addEventListener("mousedown", e => { if (popOpen && !e.target.closest("#pop") && !e.target.closest("[data-manual]")) closePop(); });
+  window.addEventListener("resize", () => { if (popOpen) closePop(); });
+
+  // header height for the sticky board
+  const setHdr = () => document.documentElement.style.setProperty("--hdr", $("top").offsetHeight + "px");
+  new ResizeObserver(setHdr).observe($("top"));
+  setHdr();
+  setInterval(updateFresh, 15000);
+  if (STATIC) setInterval(() => { if (data && Date.now() - lastRender > 55000) { lastRender = Date.now(); render(); } }, 60000);   // ages
+  $("fresh").addEventListener("click", e => {
+    if (e.target.id !== "myreset" || !confirm(t("Сбросить свои правки?"))) return;
+    my = MY_EMPTY();
+    try { localStorage.removeItem("ll-my"); } catch {}
+    rederive();
+  });
+  if (lang !== "ru") applyStatic();
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  if (!["boss", "open", "cards", "gems"].includes(tab)) tab = "boss";
+  document.body.dataset.tab = tab;
+  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  if (STATIC) loadStatic(true); else load();
+})();
+</script>
+</body>
+</html>
